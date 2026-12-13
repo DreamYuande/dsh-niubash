@@ -42,6 +42,7 @@
   "files": [
     "lib",
     "src",
+    "vendor",
     "cordis.patch.yml",
     "README.md",
     "README.zh.md",

@@ -11,7 +11,8 @@
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
-import { basename, normalize } from 'node:path'
+import { basename, dirname, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { BashFlavor, BashProfileView, Msystem, MsystemSetting } from '../shared/protocol.ts'
 import { FLAVOR_LABELS, MSYSTEMS, stripMatchingQuotes } from '../shared/protocol.ts'
 import type { TerminalToolSettings } from './types.ts'
@@ -50,6 +51,27 @@ export function normalizePathKey(path: string): string {
 }
 
 /** Exe name test for a bash candidate. */
+/**
+ * Absolute path of the Niubash binary shipped inside this package.
+ *
+ * The published tarball carries `vendor/niu.exe`, so a fresh install needs no
+ * manual download and no `bashPath` configuration: the bundled copy is
+ * discovered like any other install root. `import.meta.url` resolves to the
+ * built `lib/index.js`, hence the two-level walk up to the package root.
+ *
+ * @returns the executable path when it exists, else undefined.
+ */
+export function bundledNiuPath(): string | undefined {
+  try {
+    const here = fileURLToPath(import.meta.url)
+    const candidate = normalize(`${dirname(dirname(here))}\\vendor\\niu.exe`)
+    return isFile(candidate) ? candidate : undefined
+  } catch {
+    // A bundler that rewrites `import.meta` must not break discovery.
+    return undefined
+  }
+}
+
 export function isBashFilename(path: string): boolean {
   const name = basename(path).toLowerCase()
   return name === 'bash' || name === 'bash.exe' || isNiuFilename(path)
@@ -190,6 +212,9 @@ export function defaultMsystemFor(root: string): Msystem {
 
 /** Bash path inside an install root. */
 function bashPathFor(root: string): string | undefined {
+  // Niubash ships one native `niu.exe` at the install root (no bin/usr layout).
+  const niu = winJoin(root, 'niu.exe')
+  if (isFile(niu)) return niu
   const usr = winJoin(root, 'usr', 'bin', 'bash.exe')
   if (isFile(usr)) return usr
   const bin = winJoin(root, 'bin', 'bash.exe')
@@ -283,6 +308,9 @@ export function profilesForRoot(root: string, probe = false): BashProfile[] {
   }
   if (flavor === 'cygwin') {
     return [makeProfile('cygwin', root, bash, undefined, probe)]
+  }
+  if (flavor === 'niubash') {
+    return [makeProfile('niubash', root, bash, undefined, probe)]
   }
   const profiles: BashProfile[] = []
   for (const env of MSYS2_ENVIRONMENTS) {
@@ -503,12 +531,21 @@ function uniqueRoots(roots: readonly string[]): string[] {
   return out
 }
 
-/** Sort: Git first, then MSYS2 (UCRT64 first), then Cygwin; valid before invalid. */
+/**
+ * Sort: Niubash first, then Git, then MSYS2 (UCRT64 first), then Cygwin;
+ * valid before invalid.
+ *
+ * Niubash ranks first because it is the only family the Windows file sandbox
+ * can confine, so the automatic pick is the one that keeps bash inside the
+ * sandbox. A user-configured `bashPath` still overrides this by being the only
+ * candidate considered.
+ */
 function compareProfiles(a: BashProfile, b: BashProfile): number {
   const rank = (profile: BashProfile): number => {
-    if (profile.flavor === 'git') return 0
-    if (profile.flavor === 'msys2') return 1 + MSYS2_ENVIRONMENTS.findIndex(env => env.msystem === profile.msystem) / 100
-    return 2
+    if (profile.flavor === 'niubash') return 0
+    if (profile.flavor === 'git') return 1
+    if (profile.flavor === 'msys2') return 2 + MSYS2_ENVIRONMENTS.findIndex(env => env.msystem === profile.msystem) / 100
+    return 3
   }
   const byKind = rank(a) - rank(b)
   if (byKind !== 0) return byKind
@@ -540,6 +577,11 @@ export function discoverBash(options: {
     if (root !== undefined) roots.push(root)
   }
   if (full) {
+    // The bundled Niubash goes first: a fresh install works with no `bashPath`
+    // and no manual download. A user-configured `savedPath` still wins because
+    // it was pushed above, and `uniqueRoots` keeps the order stable.
+    const bundled = bundledNiuPath()
+    if (bundled !== undefined) roots.push(dirname(bundled))
     roots.push(...registryGitRoots())
     for (const path of wherePaths('git')) {
       const root = deriveRootFromGit(path)

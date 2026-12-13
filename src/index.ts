@@ -121,7 +121,7 @@ function messageOf(error: unknown): string {
 }
 
 export { Config, readSettings }
-export { discoverBash, createDiscoveryCache, resolveEffectiveProfile, profileFromPath, profilesForRoot, detectFlavor, parseBashVersion, isBlockedBash, deriveRootFromBash, deriveRootFromGit, defaultMsystemFor, environmentRootFor } from './host/discover.ts'
+export { discoverBash, createDiscoveryCache, resolveEffectiveProfile, profileFromPath, profilesForRoot, detectFlavor, parseBashVersion, isBlockedBash, deriveRootFromBash, deriveRootFromGit, defaultMsystemFor, environmentRootFor, bundledNiuPath } from './host/discover.ts'
 export { composeEnv, composePath, posixToWindows, resolveWorkdir, ENV_OVERRIDES } from './host/env.ts'
 export { createBashExecution, clampTimeout, normalizeWindowsExit, EXEC_DEFAULTS, BashSpawnError } from './host/executor.ts'
 export { processOutcome } from './host/jobs.ts'

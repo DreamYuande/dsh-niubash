@@ -107,6 +107,15 @@ const styles: Record<string, CSSProperties> = {
     lineHeight: 1.45,
     fontSize: 12,
   },
+  sandboxed: {
+    border: '1px solid color-mix(in srgb, #30a46c 40%, transparent)',
+    background: 'color-mix(in srgb, #30a46c 7%, transparent)',
+    borderRadius: 7,
+    padding: '5px 8px',
+    lineHeight: 1.45,
+    fontSize: 12,
+    color: 'var(--dsw-alias-state-success-primary, #30a46c)',
+  },
   muted: { opacity: 0.65, fontSize: 12 },
   error: { color: 'var(--dsw-alias-state-error-primary, #e5484d)', fontSize: 12, lineHeight: 1.45 },
   notice: { fontSize: 12, lineHeight: 1.45, opacity: 0.8 },
@@ -202,6 +211,10 @@ export function TerminalToolRow({ t, scope }: TerminalToolRowProps): ReactElemen
       ? t('namespaceLoading')
       : !state.writable ? t('readOnly') : undefined
 
+  // A niubash profile IS confined by ctx.sandbox, so the compatibility warning
+  // would be actively wrong for it: report the enforced state instead.
+  const sandboxed = state.effective?.flavor === 'niubash'
+
   return (
     <div style={styles.card}>
       <div style={styles.header}>
@@ -264,10 +277,10 @@ export function TerminalToolRow({ t, scope }: TerminalToolRowProps): ReactElemen
       </div>
 
       <div
-        style={compat === 'auto' ? styles.warning : styles.strict}
-        title={compat === 'auto' ? t('warningAuto') : t('warningStrict')}
+        style={sandboxed ? styles.sandboxed : compat === 'auto' ? styles.warning : styles.strict}
+        title={sandboxed ? t('sandboxedLong') : compat === 'auto' ? t('warningAuto') : t('warningStrict')}
       >
-        {compat === 'auto' ? t('warningShort') : t('warningStrictShort')}
+        {sandboxed ? t('sandboxedShort') : compat === 'auto' ? t('warningShort') : t('warningStrictShort')}
       </div>
 
       {state.error !== undefined || state.problem !== undefined
