@@ -3,6 +3,41 @@
 All notable changes to this project are documented here. One version per
 entry; the Git history is the evidence.
 
+## 0.3.1 — 2026-12-13
+
+Ships the runtime, so a fresh install needs no manual download and no
+`bashPath`.
+
+### Added
+
+- **`vendor/niu.exe` is bundled** (16 MB, MIT, license alongside). Measured
+  standalone: `echo`, `sort`, `ls`, `grep`, pipelines, redirection, arrays and
+  subshells all work. The 52 MB `winuxcmd` tree that the upstream archive also
+  contains is an optional command set, not a runtime requirement.
+- **Automatic discovery of the bundled binary.** `bundledNiuPath()` resolves
+  `import.meta.url` back to the package root; `discoverBash` pushes it ahead of
+  every other root. A configured `bashPath` still wins.
+- `scripts/check-discovery.mjs` prints what discovery picks and why.
+
+### Fixed
+
+- **Auto-discovery never saw Niubash.** Only `profileFromPath` had the
+  `niubash` branch, while `discoverBash` goes through `profilesForRoot`, whose
+  `bashPathFor` looked for `bash.exe` only. A fresh install therefore fell back
+  to Git Bash and reported the compatibility path instead of the sandbox.
+- **Settings row reported the wrong sandbox state.** The warning was rendered
+  from `compat` alone. It now branches on the effective profile's flavor: a
+  niubash profile shows a green "sandboxed" line instead of the red
+  compatibility warning.
+
+### Changed
+
+- Profile ranking is now Niubash → Git → MSYS2 → Cygwin. Niubash ranks first
+  because it is the only family the Windows file sandbox can confine, so the
+  automatic pick keeps bash inside the sandbox. An explicit `bashPath` still
+  overrides this entirely.
+- Package size grows from ~1.1 MB to ~17 MB (≈6 MB packed).
+
 ## 0.3.0 — 2026-12-13
 
 First release as `dsh-niubash`. Forked from `@riverzh/dsh-gitbash` 0.2.8
