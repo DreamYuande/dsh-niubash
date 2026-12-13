@@ -137,7 +137,7 @@ function validateBashArgs(args: BashArgs, effectiveMode: SandboxMode | undefined
 }
 
 /** The parameter properties in schema-walk order (the model-facing order). */
-const ARGUMENT_ORDER = ['description', 'command', 'timeoutMs', 'workdir', 'run_in_background', 'sandbox_permissions', 'justification'] as const
+const ARGUMENT_ORDER = ['description', 'command', 'timeoutMs', 'workdir', 'run_in_background', 'sandbox_permissions', 'justification', 'allow_paths'] as const
 
 /** Read one string argument, reporting the official violation text on a type mismatch. */
 function readString(raw: Record<string, unknown>, key: string, violations: string[]): string | undefined {
