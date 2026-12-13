@@ -4,3 +4,4 @@ vendor/winuxcmd/
 
 # 本地打包产物
 *.tgz
+node_modules/
