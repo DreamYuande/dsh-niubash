@@ -82,8 +82,8 @@
 ```text
 dsh-gitbash-new/
 ├── AGENTS.md              # 本文件：代理指令入口
-├── README.md              # English manual: install / security / usage / troubleshooting
-├── README.zh.md           # 中文手册：安装 / 安全 / 用法 / 设置 / 排障
+├── README.md              # 中文手册（默认，npm 页面显示）：安装 / 安全 / 用法 / 排障
+├── README.en.md           # 英文手册：安装 / 安全 / 用法 / 设置 / 排障
 ├── CHANGELOG.md           # 版本留痕
 ├── LICENSE                # GPL-3.0-only
 ├── package.json           # npm 包名 dsh-niubash；dsh.bundle / dsh.client（无 engines.dsh 下限）
@@ -139,7 +139,7 @@ dsh-gitbash-new/
 
 ## 4. 文档纪律
 
-- 根目录：`README.md`（英文手册）/ `README.zh.md`（中文手册）面向人类，`AGENTS.md` 面向代理（规则/契约/坑），`CHANGELOG.md` 记版本；分工不重复。
+- 根目录：`README.md`（**中文**手册，npm 页面默认显示）/ `README.en.md`（英文手册）面向人类，`AGENTS.md` 面向代理（规则/契约/坑），`CHANGELOG.md` 记版本；分工不重复。
 - 两份 README 必须**结构同步、事实同步**（命令/参数/限制/截图/链接）；只改一份视为未完成。
 - `docs/README.md` 是 **docs 目录的唯一索引**；`docs/DESIGN.md` 是契约与设计的单一事实来源，`docs/SMOKE.md` 是真机证据。
 - 文档与代码**同一次提交**，不分开。
@@ -161,7 +161,7 @@ dsh-gitbash-new/
 
 - [ ] `pnpm check`、`pnpm test`、`pnpm selftest`、`node scripts/compatcheck.mjs --require` 全过（无 DSH 安装时 compatcheck 会失败，说明后改用 skip 并记录）。
 - [ ] `git status` / `git show --stat` 逐行核对；`lib/` 与 `src/` 同步。
-- [ ] 文档（README.md / README.zh.md / CHANGELOG/DESIGN/AGENTS 按影响面）与代码同提交；两份 README 同步。
+- [ ] 文档（README.md / README.en.md / CHANGELOG/DESIGN/AGENTS 按影响面）与代码同提交；两份 README 同步。
 - [ ] 提交信息用 `-F`，写清「改了什么 / 为什么 / 影响面 / 未完成」。
 
 发布（tag / GitHub / npm）：

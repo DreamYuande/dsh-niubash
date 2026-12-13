@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. One version per
 entry; the Git history is the evidence.
 
+## 0.3.2 — 2026-12-13
+
+中文成为默认 README。
+
+### Changed
+
+- `README.md` 改为**中文**手册（npm 页面默认展示的语言）；英文版移到
+  `README.en.md`，原 `README.zh.md` 随之删除。两份手册的互链、`package.json`
+  的 `files` 清单与 `tests/manifest.test.mjs` 的断言同步更新。
+- `AGENTS.md` §3/§4/§5 与 `docs/README.md` 的文档索引同步到新的文件名。
+
+### Unchanged
+
+- 代码零改动，0.3.1 的全部行为与验证结论原样适用。
+
 ## 0.3.1 — 2026-12-13
 
 Ships the runtime, so a fresh install needs no manual download and no

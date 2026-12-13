@@ -1,7 +1,7 @@
 {
   "name": "dsh-niubash",
   "description": "Windows-native bash tool for DeepSeek Harness (DSH): replaces pwsh with Niubash and keeps every command inside the DSH file sandbox",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "type": "module",
   "license": "GPL-3.0-only",
   "author": "梦中缘德",
@@ -45,7 +45,7 @@
     "vendor",
     "cordis.patch.yml",
     "README.md",
-    "README.zh.md",
+    "README.en.md",
     "CHANGELOG.md",
     "LICENSE",
     "docs"

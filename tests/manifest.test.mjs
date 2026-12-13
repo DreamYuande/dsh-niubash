@@ -40,11 +40,11 @@ test('web client half and npm entry points are declared', () => {
 
 test('release identity and shipped files are pinned', () => {
   assert.equal(manifest.name, 'dsh-niubash')
-  assert.equal(manifest.version, '0.3.1')
+  assert.equal(manifest.version, '0.3.2')
   assert.equal(manifest.license, 'GPL-3.0-only')
   assert.equal(manifest.publishConfig?.access, 'public')
   for (const required of [
-    'lib', 'src', 'cordis.patch.yml', 'README.md', 'README.zh.md',
+    'lib', 'src', 'vendor', 'cordis.patch.yml', 'README.md', 'README.en.md',
     'CHANGELOG.md', 'LICENSE', 'docs',
   ]) {
     assert.equal(manifest.files.includes(required), true, required)
