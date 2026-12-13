@@ -133,7 +133,7 @@ function validateBashArgs(args: BashArgs, effectiveMode: SandboxMode | undefined
   const justification = args.sandbox_permissions === undefined && args.justification?.trim() === ''
     ? undefined
     : args.justification
-  validateEscalationArgs(args.sandbox_permissions, justification)
+  validateEscalationArgs(args.sandbox_permissions, justification, args.allow_paths)
 }
 
 /** The parameter properties in schema-walk order (the model-facing order). */
@@ -232,6 +232,7 @@ function bashDescription(runtime: BashToolRuntime, background: boolean, promote:
   const confinable = runtime.sandbox !== undefined && runtime.profile.flavor === 'niubash'
   if (confinable) {
     features.push('bash runs inside the DSH file sandbox for the session mode: under workspace-write it cannot write outside the workspace and its temp area, and under read-only it cannot write at all. A trailing `[sandbox: ...]` line reports a denial.')
+    features.push('When writing to a directory outside the workspace is denied, do not widen the whole session: retry the same command with `allow_paths: ["<absolute Windows directory>"]` plus a one-sentence `justification`. The user is asked once, the session mode stays the same, and those directories join this session’s writable roots. Pass only directories the user explicitly named.')
   } else if (runtime.compat === 'auto') {
     features.push('This deployment runs bash outside the DSH file sandbox when the session mode is workspace-write, because the MSYS2 runtime cannot start under the Windows restricted token. A trailing `[compat: ...]` line is a deployment notice, not command output. Treat paths outside the workspace as read-only unless the user explicitly asks otherwise.')
   } else {

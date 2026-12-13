@@ -29,16 +29,23 @@ export const WIDER_MODES: Record<string, readonly SandboxMode[]> = {
 }
 
 /** Validate the `sandbox_permissions` ⇔ `justification` pairing. */
-export function validateEscalationArgs(sandboxPermissions: string | undefined, justification: string | undefined): void {
+export function validateEscalationArgs(
+  sandboxPermissions: string | undefined,
+  justification: string | undefined,
+  allowPaths?: readonly string[] | undefined,
+): void {
+  // `allow_paths` is a second, independent reason for a justification: it pairs
+  // with a path-level grant rather than a mode change.
+  const pathRequest = allowPaths !== undefined && allowPaths.length > 0
   if (sandboxPermissions !== undefined && justification === undefined) {
     throw sandboxEscalationError(
       'invalid escalation: sandbox_permissions requires a justification',
       SANDBOX_ESCALATION_INVALID_ARGUMENT,
     )
   }
-  if (justification !== undefined && sandboxPermissions === undefined) {
+  if (justification !== undefined && sandboxPermissions === undefined && !pathRequest) {
     throw sandboxEscalationError(
-      'invalid escalation: justification is only valid together with sandbox_permissions',
+      'invalid escalation: justification is only valid together with sandbox_permissions or allow_paths',
       SANDBOX_ESCALATION_INVALID_ARGUMENT,
     )
   }
