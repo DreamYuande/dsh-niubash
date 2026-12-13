@@ -226,14 +226,18 @@ function bashDescription(runtime: BashToolRuntime, background: boolean, promote:
   }
   if (escalation) {
     features.push('If the session policy blocks this command, retry once with `sandbox_permissions` (the narrowest wider mode) plus a one-sentence `justification`; the user is asked for approval.')
-    features.push('If the sandbox denies writing to specific directories outside the workspace, prefer `allow_paths: ["<absolute dir>", 鈥` with `justification` over widening the whole session: the user is asked once, the mode stays the same, and those directories join this session\'s writable roots.')
   }
   // Only a native profile can be confined, so the model-facing contract must
   // follow the profile rather than the deployment alone.
   const confinable = runtime.sandbox !== undefined && runtime.profile.flavor === 'niubash'
   if (confinable) {
     features.push('bash runs inside the DSH file sandbox for the session mode: under workspace-write it cannot write outside the workspace and its temp area, and under read-only it cannot write at all. A trailing `[sandbox: ...]` line reports a denial.')
-    features.push('When writing to a directory outside the workspace is denied, do not widen the whole session: retry the same command with `allow_paths: ["<absolute Windows directory>"]` plus a one-sentence `justification`. The user is asked once, the session mode stays the same, and those directories join this session鈥檚 writable roots. Pass only directories the user explicitly named.')
+    // Measured on Windows: `allow_paths` registers a directory for the harness
+    // file tools, but the confinement runner only ever receives the workspace
+    // root plus a private temp directory, so the bash process cannot see the
+    // grant. Telling the model to prefer allow_paths sent it into a retry loop
+    // that could never succeed, so the contract states the real boundary.
+    features.push('The sandbox confines the whole command: on Windows the runner grants only the workspace root and a private temp directory, so `allow_paths` cannot widen what bash itself may write (it affects file tools only). To write outside the workspace, retry once with `sandbox_permissions` (the narrowest wider mode) plus a one-sentence `justification`; the user is asked for approval and the grant covers this one command.')
   } else if (runtime.compat === 'auto') {
     features.push('This deployment runs bash outside the DSH file sandbox when the session mode is workspace-write, because the MSYS2 runtime cannot start under the Windows restricted token. A trailing `[compat: ...]` line is a deployment notice, not command output. Treat paths outside the workspace as read-only unless the user explicitly asks otherwise.')
   } else {
@@ -282,7 +286,7 @@ function bashParameters(background: boolean, promotion: boolean, escalation: rea
     properties.allow_paths = {
       type: 'array',
       items: { type: 'string' },
-      description: 'Absolute Windows directories to add to this session鈥檚 writable roots before the command runs 鈥?the path-level form of escalation, for when only one directory outside the workspace is needed. Requires `justification`; the user is asked for approval and the grant lasts for this session. Use only directories the user named. Example: ["D:\\\\projects\\\\shared"].',
+      description: 'Absolute Windows directories to register for this session before the command runs. NOTE: on Windows this only grants the harness file tools (read/write/edit) access to those directories; a confined bash process still cannot write there, because the sandbox runner only passes the workspace root and a private temp directory. To let bash write outside the workspace, use `sandbox_permissions` instead. Requires `justification`; the user is asked for approval and the grant lasts for this session. Example: ["D:\\\\projects\\\\shared"].',
     }
   }
   // The official schema lists `description` before `command` (it labels the

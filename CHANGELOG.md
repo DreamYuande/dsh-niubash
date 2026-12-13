@@ -14,6 +14,36 @@ entry; the Git history is the evidence.
 registry**。最终通过重新批准 0.3.5 并 `npm dist-tag add dsh-niubash@0.3.5 latest`
 完成发布，代码与三者完全一致。
 
+## 0.3.9 — 2026-12-13
+
+修正工具描述：讲清 `allow_paths` 对 bash 进程无效。
+
+### Fixed
+
+- **描述会诱导模型进入无解重试。** 0.3.4 加 `allow_paths` 时，工具描述写的是
+  「写工作区外被拒时优先用 `allow_paths`」。实测在 Windows 上这不成立：
+  `registerWritableRoot` 只把目录登记给 harness 的文件工具，沙盒 runner 传给进程的
+  仍然只有 workspace 根与私有 temp，bash 照样 `Permission denied`。模型按描述重试
+  只会反复失败。
+- 描述改为陈述真实边界：沙盒约束的是整条命令，目录级授权对 bash 无效，要写工作区外
+  就用 `sandbox_permissions` 单次提权。
+- `allow_paths` 的 schema 说明同步注明该限制，避免只看参数说明时被误导。
+
+### Verified（真机，workspace-write 会话）
+
+| 检查 | 结果 |
+|---|---|
+| `$0` / `MSYSTEM` | `niu` / `UNSET` |
+| 工作区内写 | 通 |
+| 写工作区外 | `Permission denied`，文件不产生 |
+| 管道 / 退出码 | `a-b-c-` / `exit7=7` |
+| 原生 git | `niugit 2.56.0.windows.4.niugit` |
+| `sandbox_permissions` 提权 | 写工作区外成功，读回并删除 |
+| `allow_paths` 对 bash | 仍被拒（确认限制） |
+| 删掉 `vendor/winuxcmd` 后 | 下一次 bash 调用自动重建，183 条命令，`.complete` 写入 |
+
+- tsc 零错误；单测 135 pass / 1 fail（既有 MSYS2 环境失败）。
+
 ## 0.3.8 — 2026-12-13
 
 修复「装完之后命令集不会自动就位」这一类失败。
