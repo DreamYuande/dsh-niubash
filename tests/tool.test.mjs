@@ -308,7 +308,8 @@ test('parameter schema keeps the official property/required order and examples',
   const tool = createBashTool(runtime({ jobs: createFakeJobs('background') }))
   assert.deepEqual(tool.parameters.required, ['description', 'command'])
   assert.deepEqual(Object.keys(tool.parameters.properties), [
-    'description', 'command', 'timeoutMs', 'workdir', 'run_in_background', 'sandbox_permissions', 'justification',
+    'description', 'command', 'timeoutMs', 'workdir', 'run_in_background',
+    'sandbox_permissions', 'justification', 'allow_paths',
   ])
   assert.equal(tool.parameters.properties.description.description.includes('"npm install"'), true)
   assert.equal(tool.parameters.properties.sandbox_permissions.enum.includes('danger-full-access'), true)

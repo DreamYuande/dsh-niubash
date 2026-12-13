@@ -3,6 +3,41 @@
 All notable changes to this project are documented here. One version per
 entry; the Git history is the evidence.
 
+## 0.3.4 — 2026-12-13
+
+补齐 Codex 式的**授权闭环**：沙盒不再只会拒绝，可以按目录申请临时写权限。
+
+### Added
+
+- **`allow_paths` 参数。** 与 `sandbox_permissions` 并列，但作用于**路径**而不是模式：
+  ```json
+  { "command": "cp build/out.bin D:/shared/", "allow_paths": ["D:/shared"], "justification": "把构建产物放到你指定的目录" }
+  ```
+  插件在执行前向用户发出一次审批；批准后调用
+  `ctx.sandboxPolicy.registerWritableRoot(session, dir)`，会话模式保持 `workspace-write`，
+  只有这些目录加入可写白名单，授权范围为本次会话。
+- `validateAllowPaths()`：`allow_paths` 必须与 `justification` 配对，且每项都是绝对
+  Windows 路径 —— 拒绝相对路径，避免按宿主 cwd 解析出用户没同意的位置。
+- `approveWritableRoots()`：与 `approveEscalation()` 同构的审批流程，八语言
+  `displayReason`，非 `allowed-once` 一律 fail-closed。
+
+### Why
+
+`sandbox_permissions` 只能整体放宽模式（`workspace-write` → `danger-full-access`），
+代价是整场会话失去沙盒。而真实需求常常只是「这一个目录要能写」。DSH 的
+`registerWritableRoot` 本来就能做到路径级授权，此前插件没有接出来。
+
+### Model-facing
+
+- 工具描述新增一句：沙盒拒绝写某些目录时优先用 `allow_paths`，而不是放宽整个会话。
+- 参数 schema 的 `properties` 顺序变为
+  `description, command, timeoutMs, workdir, run_in_background, sandbox_permissions, justification, allow_paths`。
+
+### Verified
+
+- tsc 零错误；单测 135 pass / 1 fail（既有 MSYS2 环境失败）。
+- `allow_paths` 尚未在真实会话中跑通端到端审批（需要重启 + 用户点击批准）。
+
 ## 0.3.3 — 2026-12-13
 
 修复 0.3.1/0.3.2 的致命缺陷：**装完只有内建命令，没有 `ls` / `cat` / `grep` / `sed` / `awk`**。

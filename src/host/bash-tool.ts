@@ -13,9 +13,11 @@ import { composeEnv, resolveWorkdir } from './env.ts'
 import {
   approvalFor,
   approveEscalation,
+  approveWritableRoots,
   ESCALATION_TARGETS,
   escalationHintMarker,
   sandboxPermissionsDescription,
+  validateAllowPaths,
   validateEscalationArgs,
   type SandboxMode,
 } from './escalation.ts'
@@ -90,6 +92,12 @@ interface BashArgs {
   run_in_background?: boolean
   sandbox_permissions?: string
   justification?: string
+  /**
+   * Absolute directories to add to this session's writable roots before the
+   * command runs. The path-level counterpart of `sandbox_permissions`: the
+   * session keeps its mode, only these directories join the allowlist.
+   */
+  allow_paths?: readonly string[]
 }
 
 interface StartedJob {
@@ -120,6 +128,7 @@ function validateBashArgs(args: BashArgs, effectiveMode: SandboxMode | undefined
     throw toolArgsError([`invalid timeoutMs: expected a positive number, got ${JSON.stringify(args.timeoutMs)}`])
   }
   // The official rule: repeating the call's effective mode needs no pairing.
+  validateAllowPaths(args.allow_paths, args.justification)
   if (args.sandbox_permissions !== undefined && args.sandbox_permissions === effectiveMode) return
   const justification = args.sandbox_permissions === undefined && args.justification?.trim() === ''
     ? undefined
@@ -170,6 +179,11 @@ function parseArgs(raw: Record<string, unknown>, escalationTargets: readonly San
     violations.push('"run_in_background" must be a boolean')
   }
   const sandboxPermissions = readString(values, 'sandbox_permissions', violations)
+  const allowPaths = values.allow_paths
+  if (allowPaths !== undefined
+    && (!Array.isArray(allowPaths) || allowPaths.some(entry => typeof entry !== 'string'))) {
+    violations.push('"allow_paths" must be an array of absolute Windows paths')
+  }
   // The official schema's enum is enforced by defineTool; this raw-schema tool
   // must enforce it itself when the composition advertises the field.
   if (sandboxPermissions !== undefined && escalationTargets.length > 0
@@ -186,6 +200,7 @@ function parseArgs(raw: Record<string, unknown>, escalationTargets: readonly San
     ...background !== undefined ? { run_in_background: background as boolean } : {},
     ...sandboxPermissions !== undefined ? { sandbox_permissions: sandboxPermissions } : {},
     ...justification !== undefined ? { justification } : {},
+    ...allowPaths !== undefined ? { allow_paths: allowPaths as string[] } : {},
   }
 }
 
@@ -210,6 +225,7 @@ function bashDescription(runtime: BashToolRuntime, background: boolean, promote:
   }
   if (escalation) {
     features.push('If the session policy blocks this command, retry once with `sandbox_permissions` (the narrowest wider mode) plus a one-sentence `justification`; the user is asked for approval.')
+    features.push('If the sandbox denies writing to specific directories outside the workspace, prefer `allow_paths: ["<absolute dir>", …]` with `justification` over widening the whole session: the user is asked once, the mode stays the same, and those directories join this session\'s writable roots.')
   }
   // Only a native profile can be confined, so the model-facing contract must
   // follow the profile rather than the deployment alone.
@@ -260,6 +276,11 @@ function bashParameters(background: boolean, promotion: boolean, escalation: rea
     properties.justification = {
       type: 'string',
       description: 'Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user’s current request.',
+    }
+    properties.allow_paths = {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Absolute Windows directories to add to this session’s writable roots before the command runs — the path-level form of escalation, for when only one directory outside the workspace is needed. Requires `justification`; the user is asked for approval and the grant lasts for this session. Use only directories the user named. Example: ["D:\\\\projects\\\\shared"].',
     }
   }
   // The official schema lists `description` before `command` (it labels the
@@ -728,6 +749,33 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
       const env = composeEnv(runtime.profile, process.env, collectDshEnv(exec), runtime.foreignRoots ?? [])
       const timeoutMs = clampTimeout(args.timeoutMs)
       const confining = confinable && mode !== 'danger-full-access'
+      // Path-level escalation. Approving here rather than on a retry keeps the
+      // Codex-style loop to a single round-trip: the model asks for the
+      // directory in the same call that needs it, the user answers once, and
+      // the command then runs with that directory on the allowlist.
+      if (args.allow_paths !== undefined && args.allow_paths.length > 0) {
+        if (!confinable) {
+          throw new Error(
+            'allow_paths requires a confined profile (native Niubash). This profile runs outside the file sandbox, '
+            + 'so every path is already writable and no grant is needed.',
+          )
+        }
+        const register = runtime.sandboxPolicy?.registerWritableRoot
+        const session = exec.agent?.session
+        if (register === undefined || session === undefined) {
+          throw new Error('this composition cannot grant extra writable directories')
+        }
+        await approveWritableRoots(args.allow_paths, args.justification ?? '', {
+          approver: runtime.approval,
+          agent: exec.agent,
+          callId: exec.callId,
+          toolName: 'bash',
+          ...exec.signal !== undefined ? { signal: exec.signal } : {},
+        })
+        for (const directory of args.allow_paths) {
+          register.call(runtime.sandboxPolicy, session, directory)
+        }
+      }
       /**
        * Prepare the argv to spawn: the confinement runner wrapping niu when the
        * session mode confines, else undefined (spawn niu directly).

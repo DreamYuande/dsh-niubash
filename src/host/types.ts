@@ -201,6 +201,15 @@ export interface SandboxPolicyLike {
 /** The sandbox-policy service (`ctx.sandboxPolicy`). */
 export interface SandboxPolicyServiceLike {
   resolve(request?: { session?: object; mode?: string }): SandboxPolicyLike
+  /**
+   * Grant one live session write access to an extra directory.
+   *
+   * This is the path-level counterpart of `sandbox_permissions`: the mode stays
+   * `workspace-write`, but the named absolute directory joins the writable roots
+   * for that session only. Returns a disposer that revokes the grant. Optional
+   * because older deployments predate it.
+   */
+  registerWritableRoot?(session: object, directory: string): () => void
 }
 
 /**
