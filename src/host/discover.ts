@@ -11,8 +11,9 @@
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
-import { basename, dirname, normalize } from 'node:path'
+import { basename, dirname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ensureVendoredCommands } from './vendored.ts'
 import type { BashFlavor, BashProfileView, Msystem, MsystemSetting } from '../shared/protocol.ts'
 import { FLAVOR_LABELS, MSYSTEMS, stripMatchingQuotes } from '../shared/protocol.ts'
 import type { TerminalToolSettings } from './types.ts'
@@ -64,7 +65,12 @@ export function normalizePathKey(path: string): string {
 export function bundledNiuPath(): string | undefined {
   try {
     const here = fileURLToPath(import.meta.url)
-    const candidate = normalize(`${dirname(dirname(here))}\\vendor\\niu.exe`)
+    const packageRoot = dirname(dirname(here))
+    // Niubash alone has no `ls`/`cat`/`grep`; expand the command set first so the
+    // PATH entries `profilePathEntries` reports actually exist by the time a
+    // command runs.
+    ensureVendoredCommands(join(packageRoot, 'vendor'))
+    const candidate = normalize(`${packageRoot}\\vendor\\niu.exe`)
     return isFile(candidate) ? candidate : undefined
   } catch {
     // A bundler that rewrites `import.meta` must not break discovery.

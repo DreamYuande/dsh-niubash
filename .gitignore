@@ -1,9 +1,6 @@
-# Build output is intentionally NOT ignored: `dsh plugin add link:...` and a
-# git-installed plugin need lib/index.js + lib/client.js present.
-node_modules/
-.pnpm-store/
-*.log
-dsh-gitbash.log
-.compat-cache/
-coverage/
-.tmp/
+# 解压产物：由 vendor/winuxcmd.tar.gz 在 build 时展开。
+# 183 个条目只有 7 个真实 inode（其余是硬链接），直接入库会被 git 展开成 ~1.6 GB。
+vendor/winuxcmd/
+
+# 本地打包产物
+*.tgz

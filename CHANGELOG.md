@@ -3,6 +3,36 @@
 All notable changes to this project are documented here. One version per
 entry; the Git history is the evidence.
 
+## 0.3.3 — 2026-12-13
+
+修复 0.3.1/0.3.2 的致命缺陷：**装完只有内建命令，没有 `ls` / `cat` / `grep` / `sed` / `awk`**。
+
+### Fixed
+
+- **Unix 命令集缺失。** 0.3.1 只打包了 `niu.exe`。把 `niu.exe` 单独放进空目录实测，
+  `ls`、`sort`、`grep`、`cat` 全部 `command not found` —— Niubash 的 Unix 工具来自它的
+  `winuxcmd` 树，不是内建。0.3.1 之所以「看起来能用」，是因为当时 PATH 里还残留着
+  Git 的 `usr\bin`（cygwin 工具，在受限令牌下本来就起不来），以及开发机上恰好解压了
+  `winuxcmd`。
+- 现在随包携带 `vendor/winuxcmd.tar.gz`（26 MB），首次使用时由
+  `ensureVendoredCommands()` 解压到 `vendor/winuxcmd`；`profilePathEntries` 早已把
+  `winuxcmd\usr\bin` 排进 PATH，解压后命令即生效。
+
+### Why a tarball instead of the tree
+
+`winuxcmd\usr\bin` 的 183 个条目只有 **7 个真实 inode**，其余是硬链接（解压后仍只占
+22.5 MB）。把该目录直接放进包会让 `npm pack` 崩溃（`Exit handler never called`），
+放进 git 则会被展开成约 1.6 GB。因此只入库 `winuxcmd.tar.gz`，`vendor/winuxcmd/`
+写进 `.gitignore`，解压交给运行时。
+
+### Verified
+
+- 隔离目录内只放 `niu.exe`：`ls/sort/grep/cat` 全部 not found（复现原缺陷）。
+- 解压 `winuxcmd` 后：`ls cat grep sed awk find xargs rm tr sort wc head tail cp mv mkdir`
+  16 项全部可用，管道 `printf | sort | tr` 输出 `a-b-c-`，`echo x > t.txt && cat && rm` 正常。
+- `npm pack` 恢复为 status 0，tarball 34.5 MB（含 `niu.exe` + `winuxcmd.tar.gz`）。
+- tsc 零错误；单测 135 pass / 1 fail（既有 MSYS2 环境失败）。
+
 ## 0.3.2 — 2026-12-13
 
 中文成为默认 README。
