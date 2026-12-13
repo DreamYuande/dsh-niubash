@@ -1,10 +1,10 @@
 {
   "name": "dsh-niubash",
   "description": "Windows-native bash tool for DeepSeek Harness (DSH): replaces pwsh with Niubash and keeps every command inside the DSH file sandbox",
-  "version": "0.3.5",
+  "version": "0.3.8",
   "type": "module",
   "license": "GPL-3.0-only",
-  "author": "梦中缘德",
+  "author": "姊︿腑缂樺痉",
   "contributors": [
     "River Zhou (original dsh-gitbash author)"
   ],

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * The model-facing `bash` tool.
  *
  * It mirrors the official `@deepseek-ai/dsh-tool-bash` contract: the same
@@ -10,6 +10,7 @@
  */
 import type { BashProfile } from './discover.ts'
 import { composeEnv, resolveWorkdir } from './env.ts'
+import { ensureVendoredCommands } from './vendored.ts'
 import {
   approvalFor,
   approveEscalation,
@@ -225,14 +226,14 @@ function bashDescription(runtime: BashToolRuntime, background: boolean, promote:
   }
   if (escalation) {
     features.push('If the session policy blocks this command, retry once with `sandbox_permissions` (the narrowest wider mode) plus a one-sentence `justification`; the user is asked for approval.')
-    features.push('If the sandbox denies writing to specific directories outside the workspace, prefer `allow_paths: ["<absolute dir>", …]` with `justification` over widening the whole session: the user is asked once, the mode stays the same, and those directories join this session\'s writable roots.')
+    features.push('If the sandbox denies writing to specific directories outside the workspace, prefer `allow_paths: ["<absolute dir>", 鈥` with `justification` over widening the whole session: the user is asked once, the mode stays the same, and those directories join this session\'s writable roots.')
   }
   // Only a native profile can be confined, so the model-facing contract must
   // follow the profile rather than the deployment alone.
   const confinable = runtime.sandbox !== undefined && runtime.profile.flavor === 'niubash'
   if (confinable) {
     features.push('bash runs inside the DSH file sandbox for the session mode: under workspace-write it cannot write outside the workspace and its temp area, and under read-only it cannot write at all. A trailing `[sandbox: ...]` line reports a denial.')
-    features.push('When writing to a directory outside the workspace is denied, do not widen the whole session: retry the same command with `allow_paths: ["<absolute Windows directory>"]` plus a one-sentence `justification`. The user is asked once, the session mode stays the same, and those directories join this session’s writable roots. Pass only directories the user explicitly named.')
+    features.push('When writing to a directory outside the workspace is denied, do not widen the whole session: retry the same command with `allow_paths: ["<absolute Windows directory>"]` plus a one-sentence `justification`. The user is asked once, the session mode stays the same, and those directories join this session鈥檚 writable roots. Pass only directories the user explicitly named.')
   } else if (runtime.compat === 'auto') {
     features.push('This deployment runs bash outside the DSH file sandbox when the session mode is workspace-write, because the MSYS2 runtime cannot start under the Windows restricted token. A trailing `[compat: ...]` line is a deployment notice, not command output. Treat paths outside the workspace as read-only unless the user explicitly asks otherwise.')
   } else {
@@ -247,8 +248,8 @@ function bashParameters(background: boolean, promotion: boolean, escalation: rea
     description: {
       type: 'string',
       description: 'Clear, concise description of what this command does in active voice, 5-10 words (shown in the UI). '
-        + 'Examples: "ls" → "List files in current directory"; "git status" → "Show working tree status"; '
-        + '"npm install" → "Install package dependencies".',
+        + 'Examples: "ls" 鈫?"List files in current directory"; "git status" 鈫?"Show working tree status"; '
+        + '"npm install" 鈫?"Install package dependencies".',
     },
     command: { type: 'string', description: 'The bash command to execute.' },
     timeoutMs: {
@@ -276,12 +277,12 @@ function bashParameters(background: boolean, promotion: boolean, escalation: rea
     }
     properties.justification = {
       type: 'string',
-      description: 'Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user’s current request.',
+      description: 'Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user鈥檚 current request.',
     }
     properties.allow_paths = {
       type: 'array',
       items: { type: 'string' },
-      description: 'Absolute Windows directories to add to this session’s writable roots before the command runs — the path-level form of escalation, for when only one directory outside the workspace is needed. Requires `justification`; the user is asked for approval and the grant lasts for this session. Use only directories the user named. Example: ["D:\\\\projects\\\\shared"].',
+      description: 'Absolute Windows directories to add to this session鈥檚 writable roots before the command runs 鈥?the path-level form of escalation, for when only one directory outside the workspace is needed. Requires `justification`; the user is asked for approval and the grant lasts for this session. Use only directories the user named. Example: ["D:\\\\projects\\\\shared"].',
     }
   }
   // The official schema lists `description` before `command` (it labels the
@@ -691,7 +692,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
         throw new Error(
           'bash cannot honor a workspace-write grant in strict compatibility mode: the MSYS2 runtime is blocked by the Windows file sandbox. '
           + 'Retry with sandbox_permissions: "danger-full-access" plus a justification, '
-          + 'or set Settings → General → Terminal tool → Compatibility to auto and use a workspace-write session.',
+          + 'or set Settings 鈫?General 鈫?Terminal tool 鈫?Compatibility to auto and use a workspace-write session.',
         )
       }
       let approvedMode: SandboxMode | undefined
@@ -739,7 +740,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
         if (runtime.compat === 'strict') {
           throw new Error(
             'bash cannot run under the Windows file sandbox: the MSYS2 runtime is blocked by the restricted token. '
-            + 'This deployment is in strict compatibility mode. Set Settings → General → Terminal tool → Compatibility to auto, or switch the session to danger-full-access. '
+            + 'This deployment is in strict compatibility mode. Set Settings 鈫?General 鈫?Terminal tool 鈫?Compatibility to auto, or switch the session to danger-full-access. '
             + retryAdvice,
           )
         }
@@ -747,6 +748,11 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
         sessionMode = mode
       }
       const cwd = resolveWorkdir(args.workdir, await resolveCwd(exec))
+      // Today's `ls`/`cat`/`grep` come from the vendored command set, not from
+      // the shell binary. Discovery normally expands it, but a cached discovery
+      // result would leave PATH pointing at a directory that does not exist yet;
+      // checking here makes a fresh npm install work on the very first command.
+      if (runtime.profile.flavor === 'niubash') ensureVendoredCommands(runtime.profile.root)
       const env = composeEnv(runtime.profile, process.env, collectDshEnv(exec), runtime.foreignRoots ?? [])
       const timeoutMs = clampTimeout(args.timeoutMs)
       const confining = confinable && mode !== 'danger-full-access'

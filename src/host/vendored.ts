@@ -15,11 +15,25 @@
  * @module dsh-niubash/host/vendored
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** Marker that proves the tree is fully expanded. */
+/**
+ * Marker that proves the tree is fully expanded.
+ *
+ * `ls.exe` alone is not enough: an interrupted extraction can leave that one
+ * file in place while the other 182 entries are missing, and it can even hold
+ * partial bytes. `COMPLETE` is written only after `tar` exits successfully and
+ * the marker binary is present, so its existence means the tree was verified
+ * once as a whole.
+ */
+const COMPLETE = '.complete'
+
+/** One binary whose absence means the tree is unusable. */
 const MARKER = join('usr', 'bin', 'ls.exe')
+
+/** Prefix of the scratch directory used while expanding. */
+const SCRATCH = 'winuxcmd.expand-'
 
 /** The `tar` shipped with Windows, falling back to PATH. */
 function tarBinary(): string {
@@ -36,15 +50,46 @@ function tarBinary(): string {
  */
 export function ensureVendoredCommands(vendorDir: string): string | undefined {
   const root = join(vendorDir, 'winuxcmd')
-  if (existsSync(join(root, MARKER))) return root
+  clearExpansionScratch(vendorDir)
+  if (existsSync(join(root, COMPLETE)) && existsSync(join(root, MARKER))) return root
   const archive = join(vendorDir, 'winuxcmd.tar.gz')
   if (!existsSync(archive)) return undefined
+  // A previous attempt that was interrupted leaves an incomplete tree behind.
+  // Expanding into a scratch directory and renaming it into place makes the
+  // result all-or-nothing, so a half-written `usr/bin` can never be mistaken
+  // for a finished install.
+  const staging = join(vendorDir, `${SCRATCH}${process.pid}`)
   try {
-    mkdirSync(root, { recursive: true })
-    execFileSync(tarBinary(), ['-xzf', archive, '-C', root], { stdio: 'ignore', windowsHide: true })
+    rmSync(staging, { recursive: true, force: true })
+    mkdirSync(staging, { recursive: true })
+    execFileSync(tarBinary(), ['-xzf', archive, '-C', staging], { stdio: 'ignore', windowsHide: true })
+    if (!existsSync(join(staging, MARKER))) return undefined
+    writeFileSync(join(staging, COMPLETE), `${archive}\n`, 'utf8')
+    // Another process may have finished first; its tree is already complete.
+    if (!existsSync(join(root, COMPLETE))) {
+      rmSync(root, { recursive: true, force: true })
+      renameSync(staging, root)
+    }
   } catch {
     // Leave the profile usable with builtins only; discovery decides separately.
+    rmSync(staging, { recursive: true, force: true })
     return undefined
   }
-  return existsSync(join(root, MARKER)) ? root : undefined
+  return existsSync(join(root, COMPLETE)) && existsSync(join(root, MARKER)) ? root : undefined
+}
+
+/**
+ * Remove scratch directories left behind by an interrupted expansion.
+ *
+ * @param vendorDir - absolute path of the package's `vendor` directory.
+ */
+export function clearExpansionScratch(vendorDir: string): void {
+  try {
+    for (const entry of readdirSync(vendorDir)) {
+      if (!entry.startsWith(SCRATCH)) continue
+      rmSync(join(vendorDir, entry), { recursive: true, force: true })
+    }
+  } catch {
+    // Best effort: a directory locked by another process is swept next time.
+  }
 }

@@ -40,7 +40,7 @@ test('web client half and npm entry points are declared', () => {
 
 test('release identity and shipped files are pinned', () => {
   assert.equal(manifest.name, 'dsh-niubash')
-  assert.equal(manifest.version, '0.3.5')
+  assert.equal(manifest.version, '0.3.8')
   assert.equal(manifest.license, 'GPL-3.0-only')
   assert.equal(manifest.publishConfig?.access, 'public')
   for (const required of [
@@ -63,3 +63,4 @@ test('no dsh floor is declared, so compatcheck skips the runtime gate', () => {
 test('node floor follows the DSH 0.2.2 workspace requirement', () => {
   assert.equal(manifest.engines.node, '>=24.9.0')
 })
+

@@ -14,6 +14,36 @@ entry; the Git history is the evidence.
 registry**。最终通过重新批准 0.3.5 并 `npm dist-tag add dsh-niubash@0.3.5 latest`
 完成发布，代码与三者完全一致。
 
+## 0.3.8 — 2026-12-13
+
+修复「装完之后命令集不会自动就位」这一类失败。
+
+### Fixed
+
+- **原子化解压。** 0.3.5 把 `winuxcmd.tar.gz` 直接展开到 `vendor/winuxcmd`，完成判据是
+  `usr/bin/ls.exe` 存在。解压中途被打断时会留下残缺目录，而 `ls.exe` 可能已经写出，
+  于是下一次启动把它当成完整安装，结果是 183 个命令只剩几个。
+  现在先展开到 `vendor/winuxcmd.expand-<pid>`，校验 `ls.exe`、写入 `.complete` 后
+  整体 rename 就位；rename 在同一卷上是原子的，失败则只留 scratch，不会污染正式目录。
+- **完成判据改为 `.complete`。** 单看 `ls.exe` 无法区分「完整」与「残缺」；`.complete`
+  在 `tar` 成功退出后才写入，升级时旧目录没有该标记，会被重新解压一次。
+- **清理中断残留。** `ensureVendoredCommands` 每次调用先扫掉 `winuxcmd.expand-*`，
+  避免多次失败累积垃圾。
+- **执行前双保险。** `bash` 工具在解析 workdir 之后、`composeEnv` 之前也调用
+  `ensureVendoredCommands`。发现结果可能来自 `DiscoveryCache.peek()`，那时解压尚未发生，
+  PATH 会指向一个还不存在的目录；这一步保证全新安装的第一条命令就能用上 Unix 工具。
+
+### Verified
+
+- 从 registry 真实 `npm install dsh-niubash@0.3.5` 到干净目录：装完 `vendor` 只有
+  `niu.exe` / `NIUBASH-LICENSE` / `winuxcmd.tar.gz`，首次调用后自动出现 183 个命令。
+- 残缺状态恢复：手工造一个 17 字节的假 `ls.exe` + 遗留 scratch，调用后变成
+  9,512,448 字节的真文件，183 个条目，scratch 清空。
+- 幂等：200 次调用 61 ms（单次 0.3 ms），条目数不增长。
+- 硬链接保留：183 个条目仍是 7 个真实 inode，占用 22.5 MB。
+- 首次解压耗时 553 ms。
+- tsc 零错误；单测 135 pass / 1 fail（既有 MSYS2 环境失败）。
+
 ## 0.3.5 — 2026-12-13
 
 修复 `allow_paths` 被静默丢弃。
