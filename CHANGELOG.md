@@ -3,6 +3,29 @@
 All notable changes to this project are documented here. One version per
 entry; the Git history is the evidence.
 
+## 0.3.5 — 2026-12-13
+
+修复 `allow_paths` 被静默丢弃。
+
+### Fixed
+
+- **`parseArgs` 只从 `ARGUMENT_ORDER` 白名单取值**，而 `allow_paths` 没被加进去，
+  导致参数传到 `validateBashArgs` 时已是 `undefined`，报
+  `justification is only valid together with sandbox_permissions or allow_paths`。
+  已把 `allow_paths` 加入 `ARGUMENT_ORDER`。
+
+### Verified
+
+- 端到端 mock（真实 `createBashTool`）：审批触发、reason 正确、
+  `registerWritableRoot` 收到 `D:\dsh-work\_granted`。
+- tsc 零错误。
+
+### Note
+
+- `workspace-write` 下 `esbuild` 与 cygwin 版 git 都会 `spawn EPERM` /
+  `couldn t create signal pipe`；构建与推送需要 `danger-full-access`
+  或单次 `sandbox_permissions` 提权。
+
 ## 0.3.4 — 2026-12-13
 
 补齐 Codex 式的**授权闭环**：沙盒不再只会拒绝，可以按目录申请临时写权限。
