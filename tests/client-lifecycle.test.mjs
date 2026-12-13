@@ -152,7 +152,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
 test('client bundle registers the package id and its entry exports', () => {
   const client = loadClient()
-  assert.equal(client.registration.id, '@riverzh/dsh-gitbash')
+  assert.equal(client.registration.id, 'dsh-niubash')
   assert.equal(typeof client.exports.apply, 'function')
   assert.deepEqual(JSON.parse(JSON.stringify(client.exports.inject)), ['slots', 'locale'])
   assert.equal(typeof client.exports.decodeConfig, 'function')

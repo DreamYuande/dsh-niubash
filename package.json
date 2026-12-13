@@ -1,16 +1,34 @@
 {
-  "name": "@riverzh/dsh-gitbash",
-  "description": "Windows Git Bash / MSYS2 terminal tool for DeepSeek Harness (DSH), replacing pwsh with a selectable bash profile",
-  "version": "0.2.8",
+  "name": "dsh-niubash",
+  "description": "Windows-native bash tool for DeepSeek Harness (DSH): replaces pwsh with Niubash and keeps every command inside the DSH file sandbox",
+  "version": "0.3.0",
   "type": "module",
   "license": "GPL-3.0-only",
+  "author": "梦中缘德",
+  "contributors": [
+    "River Zhou (original dsh-gitbash author)"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/riverzhou/dsh-gitbash-new.git"
+    "url": "git+https://github.com/DreamYuande/dsh-niubash.git"
   },
+  "homepage": "https://github.com/DreamYuande/dsh-niubash#readme",
+  "bugs": {
+    "url": "https://github.com/DreamYuande/dsh-niubash/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "bash",
+    "niubash",
+    "windows",
+    "sandbox",
+    "terminal"
+  ],
   "engines": {
-    "node": ">=24.9.0",
-    "dsh": ">=0.2.2-rc.3"
+    "node": ">=24.9.0"
   },
   "main": "lib/index.js",
   "exports": {

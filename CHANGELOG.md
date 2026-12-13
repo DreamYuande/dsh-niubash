@@ -3,6 +3,53 @@
 All notable changes to this project are documented here. One version per
 entry; the Git history is the evidence.
 
+## 0.3.0 — 2026-12-13
+
+First release as `dsh-niubash`. Forked from `@riverzh/dsh-gitbash` 0.2.8
+(GPL-3.0-only, Copyright (C) 2026 River Zhou); see LICENSE for the notices.
+
+The headline: **bash now runs inside the DSH Windows file sandbox.**
+
+The 0.2.x line had to run bash unconfined because the cygwin runtime cannot
+start under `WRITE_RESTRICTED` (`NtCreateDirectoryObject(\BaseNamedObjects\…)`
+→ `0xC0000022`). That is a property of the runtime, not of the sandbox.
+Niubash is a native Rust binary with no named shared memory, so the same ACL
+runner starts it normally and still denies writes outside the workspace.
+
+### Added
+
+- **`niubash` shell family**: discovery (`niu[.exe]`, root derivation, flavor
+  detection), `profileFromPath` branch that rejects an explicit `MSYSTEM`, and a
+  PATH layout of `<root>` plus `<root>\winuxcmd\{bin,usr\bin}`. `composePath`
+  keeps Git/MSYS2/Cygwin directories off a niubash PATH so a builtin can never
+  resolve to a cygwin tool that dies under the token.
+- **Sandbox confinement restored**: `ctx.sandbox.confine` wraps the niu argv
+  when the profile is `niubash` and the service is available. Adds
+  `SandboxServiceLike`, wires `ctx.sandbox` through `replace.ts`, and gives the
+  executor an optional `argvOverride` so confinement happens before the spawn
+  without changing the synchronous executor contract.
+- `scripts/verify-niu-sandbox.mjs`: end-to-end check that drives the built
+  plugin against the real ACL runner (profile resolution, environment,
+  unconfined baseline, workspace-write inside/outside, read-only denial).
+
+### Changed
+
+- `sandbox.mode` in the result is no longer hardcoded to `danger-full-access`;
+  it reports the mode actually used.
+- The tool description now derives from what the profile can do instead of
+  telling every deployment that bash runs outside the sandbox.
+- `read-only` sessions are enforced by the sandbox for niubash profiles rather
+  than refused up front.
+- **No `engines.dsh` floor.** Only DSH 0.3.0-rc.1 is verified; a hard floor
+  would reject versions that may work. `compatcheck` skips the runtime gate
+  when no floor is declared and still checks contract strings.
+
+### Unchanged
+
+- `git` / `msys2` / `cygwin` profiles keep the 0.2.x compat behavior verbatim.
+- Internal entry id and settings namespace stay `dsh-gitbash` (invisible to
+  users, and changing it would invalidate existing profiles).
+
 ## 0.2.8 — 2026-11-14
 
 Full audit release. Three independent read-only audits (host contracts,

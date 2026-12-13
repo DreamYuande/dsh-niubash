@@ -1,5 +1,12 @@
-dsh-gitbash
+dsh-niubash
 Copyright (C) 2026 River Zhou
+Copyright (C) 2026 梦中缘德
+
+Based on dsh-gitbash (https://github.com/riverzhou/dsh-gitbash-new),
+Copyright (C) 2026 River Zhou, used under the GNU General Public License v3.
+
+Modified by 梦中缘德 starting 2026-12-13: added the native Niubash (non-cygwin)
+shell family and restored DSH file-sandbox confinement for it.
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software

@@ -39,8 +39,8 @@ test('web client half and npm entry points are declared', () => {
 })
 
 test('release identity and shipped files are pinned', () => {
-  assert.equal(manifest.name, '@riverzh/dsh-gitbash')
-  assert.equal(manifest.version, '0.2.8')
+  assert.equal(manifest.name, 'dsh-niubash')
+  assert.equal(manifest.version, '0.3.0')
   assert.equal(manifest.license, 'GPL-3.0-only')
   assert.equal(manifest.publishConfig?.access, 'public')
   for (const required of [
@@ -51,9 +51,11 @@ test('release identity and shipped files are pinned', () => {
   }
 })
 
-test('dsh floor is the 0.2.2-rc.3 baseline and parseable by compatcheck', () => {
-  assert.equal(manifest.engines.dsh, '>=0.2.2-rc.3')
-  // compatcheck derives its floor from this same field.
+test('no dsh floor is declared, so compatcheck skips the runtime gate', () => {
+  // Only DSH 0.3.0-rc.1 has been verified on real hardware. Declaring a floor
+  // would reject versions that may work fine, so the package ships without one
+  // and the contract-string checks remain the only gate.
+  assert.equal(manifest.engines?.dsh, undefined)
   const script = readFileSync(join(root, 'scripts/compatcheck.mjs'), 'utf8')
   assert.equal(script.includes("pluginManifest.engines?.dsh"), true)
 })

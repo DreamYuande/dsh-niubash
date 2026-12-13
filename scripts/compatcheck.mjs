@@ -19,11 +19,18 @@ import { join } from 'node:path'
 const pluginManifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const dshRange = pluginManifest.engines?.dsh
 const floorMatch = typeof dshRange === 'string' ? /^>=\s*(\S+)$/.exec(dshRange.trim()) : null
-if (floorMatch === null) {
+if (dshRange !== undefined && floorMatch === null) {
   console.error(`compatcheck: package.json engines.dsh must be a ">=x.y.z" floor; got ${JSON.stringify(dshRange)}`)
   process.exit(1)
 }
-const MINIMUM_DSH = floorMatch[1]
+/**
+ * `undefined` when the package deliberately declares no DSH floor.
+ *
+ * This plugin ships without one: only the runtime it was developed against has
+ * been observed, and a hard floor would reject other versions outright rather
+ * than warn. The contract-string checks below still run for every runtime.
+ */
+const MINIMUM_DSH = floorMatch?.[1]
 
 const argv = process.argv.slice(2)
 const requireApp = argv.includes('--require')
@@ -261,8 +268,8 @@ if (runtimeManifest === undefined) {
   }
 }
 
-const minimum = parseVersion(MINIMUM_DSH)
-if (minimum === undefined) {
+const minimum = MINIMUM_DSH === undefined ? undefined : parseVersion(MINIMUM_DSH)
+if (MINIMUM_DSH !== undefined && minimum === undefined) {
   console.error(`compatcheck: package.json engines.dsh floor is not valid semver: ${JSON.stringify(MINIMUM_DSH)}`)
   process.exit(1)
 }
@@ -271,11 +278,11 @@ if (typeof runtimeVersion === 'string') {
   if (current === undefined) {
     console.error(`FAIL dsh runtime version is not semver: ${JSON.stringify(runtimeVersion)}`)
     failed = true
-  } else if (compareVersions(current, minimum) < 0) {
+  } else if (minimum !== undefined && compareVersions(current, minimum) < 0) {
     console.error(`FAIL dsh runtime ${runtimeVersion} is below the plugin floor ${MINIMUM_DSH}`)
     failed = true
   } else {
-    console.log(`ok   dsh runtime ${runtimeVersion} (floor ${MINIMUM_DSH})`)
+    console.log(`ok   dsh runtime ${runtimeVersion}${minimum === undefined ? ' (no floor declared)' : ` (floor ${MINIMUM_DSH})`}`)
   }
 }
 

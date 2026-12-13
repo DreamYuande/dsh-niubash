@@ -49,7 +49,32 @@ Git Bash（MSYS2 运行时）**无法在 DSH 官方 Windows ACL 沙箱里启动*
 
 **0.2.2-rc.3 复核（源码级）**：DSH 0.2.2 只从 `CreateRestrictedToken` 去掉了 `LUA_TOKEN`，仍保留 `DISABLE_MAX_PRIVILEGE | WRITE_RESTRICTED` 与 restricting SIDs（提交 `bdd75ca1a0`，`packages/sandbox/sandbox-windows-acl/src/token.ts`；该文件 rc.1→rc.3 未变）。去 `LUA_TOKEN` 解决的是内置 Administrator 无法启动进程的问题，不改变上面的命名对象冲突。本插件**未**在 0.2.2 上重跑“受限令牌启动 MSYS2”实验；安全结论沿用 0.2.1-rc.2 的实测，不据此宣称 0.2.2 可沙箱化。
 
-### 2.2 决策：体验优先 + 显式标注
+### 2.2 突破：换运行时，而不是绕开沙盒（0.3.0）
+
+上面的冲突来自 **cygwin 运行时**，不是 DSH 的沙盒实现。换成一个原生（非
+cygwin）shell 后，同一个 ACL runner 下命令能正常启动，写入仍被拒绝。
+
+实测（同一 runner、同一 `workspace-write`、同一台机器）：
+
+| 被执行程序 | 启动 | 写工作区内 | 写工作区外 |
+|---|---|---|---|
+| cygwin `bash.exe` | ❌ `0xC0000022` | — | — |
+| `cmd.exe` | ✅ | ✅ | ❌ 拒绝访问 |
+| **Niubash `niu.exe`** | ✅ | ✅ | ❌ `Permission denied` |
+
+`read-only` 下 niu 同样可启动、同样禁止写入；`danger-full-access` 不包裹。
+
+因此执行路径**按 profile 家族分流**：
+
+- `niubash` 且 `ctx.sandbox` 可用 → `ctx.sandbox.confine([niu, '-c', cmd], policy)`；
+  结果里的 `sandbox.mode` 是真实模式，不带 `[compat:]`。
+- 其他家族，或 `ctx.sandbox` 缺失 → 维持 0.2.x 的 compat 语义，matcher 不变。
+
+改动的落点：`executor.ts` 增加可选 `argvOverride`（保持同步签名，confine 由
+调用方 await），`bash-tool.ts` 新增 `confineArgv` 并在前台/后台两条路径接入，
+`replace.ts` 读取 `ctx.sandbox` 注入 runtime。
+
+### 2.3 决策：体验优先 + 显式标注（0.2.x，仅对其他家族）
 
 所有者 2026-10-18 拍板：**体验优先**。因此：
 

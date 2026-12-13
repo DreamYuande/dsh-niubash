@@ -15,11 +15,11 @@
 | 文件 | 插件源码 + 构建产物 `lib/` + 文档/测试/脚本（见 §3） |
 | 源码 / 技术栈 | TypeScript（host ESM + client bundle）+ esbuild；`lib/` 已构建并入库 |
 | 项目定位 | ✅ **已确定并实现**（见 §1；设计见 `docs/DESIGN.md`） |
-| 版本 / 许可 | `0.2.8` / `GPL-3.0-only` |
-| 验证 | `pnpm test` 136/136；`pnpm selftest` 13/13；`pnpm compatcheck --require` 通过（运行时 `0.2.2-rc.3`，floor `>=0.2.2-rc.3`，12 组部署产物）；DSH 0.2.2-rc.3 真机：settings route + 真实 light/dark 设置行 + 40 工具目录（仅 bash，无 pwsh）+ MSYS2 bash/compat + 后台 + promote + `invalid arguments:` 错误文本；历史证据（`docs/SMOKE.md`）：rc.1 的 31/31 场景 + 15/15 设置行 UI + 13/13 手动路径 UI + 0.2.6 read-only/审批/大输出/job kill/恶意环境清除；strict 拒绝实测 |
+| 版本 / 许可 | `0.3.0` / `GPL-3.0-only`（源自 `@riverzh/dsh-gitbash` 0.2.8，见 LICENSE 的双方版权行） |
+| 验证 | 单测 135 pass / 1 fail —— 失败项 `MSYS2 executes with its own MSYSTEM and PATH` 在**改动前的原始代码上同样失败**（本机 MSYS2 继承 PATH 含 Git 目录），用 `git stash` 对照确认，非回归。`tsc --noEmit` 零错误。`scripts/verify-niu-sandbox.mjs` 14/14 全过（真实 ACL runner：profile 解析、环境隔离、无沙盒基线、workspace-write 写内成功/写外被拒、read-only 写被拒）。`compatcheck` 因本包不再声明 `engines.dsh` 而跳过版本闸，仅做契约核对；在 DSH 0.3.0-rc.1 上契约存在漂移，属已知。 |
 | 平台 | Windows 10（19045）/ Git for Windows 2.56（bash 5.3.15）/ MSYS2 5.3.20（UCRT64） |
 | 运行时 | Node v24.21.0；DSH 桌面运行时 `0.2.2-rc.3` |
-| 已知硬约束 | Git Bash/MSYS2 无法在 DSH Windows ACL 沙箱内启动；兼容模式策略见 §1 与 README |
+| 已知硬约束 | Git Bash/MSYS2 无法在 DSH Windows ACL 沙箱内启动（**niubash 可以**，见 §6.5）；兼容模式策略见 §1 与 README |
 
 **构建/测试命令**：`pnpm install` → `pnpm build` → `pnpm check` → `pnpm test` → `pnpm selftest` → `pnpm compatcheck`。
 `src/` 改动后必须重新 `pnpm build`；`lib/` 是 `dsh plugin add link:` 实际加载的产物。
@@ -41,7 +41,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 一句话目标 | 在 Windows 上给 DSH 一个**完整可用的 bash 终端环境**：用 **Git for Windows 或 MSYS2**（可选）取代默认 pwsh，同时保留 DSH 官方终端工具的全部行为（cwd / 后台任务 / 超时转后台 / 沙箱与提权 / 终端卡片 / PTC）。 |
+| 一句话目标 | 在 Windows 上给 DSH 一个**完整可用且受文件沙盒约束的 bash 终端环境**：用 **Niubash**（原生，可被 `ctx.sandbox` 包裹）取代默认 pwsh，同时保留 DSH 官方终端工具的全部行为（cwd / 后台任务 / 超时转后台 / 沙箱与提权 / 终端卡片 / PTC）。Git for Windows / MSYS2 / Cygwin profile 仍保留，走 §6.5 的 compat 路径。 |
 | 交付物 | 一个可安装的 DSH 双面插件：host 半区（Git/MSYS2 profile 发现与校验、bash 工具、沙箱兼容、设置路由）+ client 半区（设置页、自动发现、MSYS2 环境选择、状态与诊断）；配套测试、中英 README、CHANGELOG、设计/冒烟文档。 |
 | 明确不做的事 | 不改 DSH 源码/安装文件；不自动选 WSL 的 bash；不引入自定义 preset；不接管 `ctx.shell`（pwsh 保留）；Linux/macOS 上不注册任何行为。 |
 | 技术栈 | TypeScript（host ESM + client bundle）、esbuild、官方 `ctx` 服务契约（结构性窄化，不 import 官方包）；Node `>=24.9.0`。 |
@@ -86,7 +86,7 @@ dsh-gitbash-new/
 ├── README.zh.md           # 中文手册：安装 / 安全 / 用法 / 设置 / 排障
 ├── CHANGELOG.md           # 版本留痕
 ├── LICENSE                # GPL-3.0-only
-├── package.json           # npm 包名 @riverzh/dsh-gitbash；dsh.bundle / dsh.client / engines.dsh
+├── package.json           # npm 包名 dsh-niubash；dsh.bundle / dsh.client（无 engines.dsh 下限）
 ├── pnpm-workspace.yaml    # pnpm 11 的 allowBuilds（esbuild）
 ├── tsconfig.json          # strict + allowImportingTsExtensions + react-jsx
 ├── build.mjs              # host ESM + client classic CJS wrapper + sourcemap
@@ -170,7 +170,7 @@ dsh-gitbash-new/
 - [ ] `pnpm build` 后 `lib/` 与 `src/` 同提交；`npm pack --dry-run` 检查文件清单。
 - [ ] 用一个临时 profile 安装 **pack 后的 tarball**（不是 link）跑一次 `/state` + 真实 bash。
 - [ ] 提交 → `git tag -a vX.Y.Z -F <说明文件>` → push `master` + tag。
-- [ ] `npm publish`（scoped public）；随后 `npm view @riverzh/dsh-gitbash@X.Y.Z version` 与从 npm 安装复验。
+- [ ] `npm publish`（`dsh-niubash`，无 scope 即 public）；随后 `npm view dsh-niubash@X.Y.Z version` 与从 npm 安装复验。
 - [ ] 本地 npm 发布没有 provenance/attestation；要 attestation 必须在 CI（OIDC）里发布，发布后不能补。
 
 ---
@@ -191,8 +191,11 @@ dsh-gitbash-new/
 4. **结果标记**：`[exit code: N]` / `[killed by signal: X]` 必须是最后一行；
    `[stderr]` 段头；截断提示带 spill 路径；compat 提示在标记之前，用
    `[compat: bash runs outside the DSH file sandbox (session mode …)]`。
-5. **沙箱硬约束**：MSYS2 在 WRITE_RESTRICTED / Low 令牌下起不来；不要试图用
-   `ctx.sandbox.confine` 包 bash，也不要偷偷放宽令牌。当前策略见 §1。
+5. **沙箱硬约束（0.3.0 起按家族分流）**：MSYS2 / cygwin 在 WRITE_RESTRICTED / Low
+   令牌下起不来，对它们仍然**不要**用 `ctx.sandbox.confine` 包 bash，也不要放宽令牌。
+   原生 `niubash` 家族可以且**应当**被包裹——它不依赖 cygwin 的命名共享内存，实测
+   在受限令牌下正常启动且写工作区外被拒。判断依据：`profile.flavor === 'niubash'`
+   且 `ctx.sandbox.confine` 可用。策略细节见 `docs/DESIGN.md` §2.2。
 6. **PATH 隔离**：Git 与 MSYS2 的 `usr\bin` 不能互混；`composePath` 会按
    foreignRoots + 同根 sibling env 过滤。`MSYSTEM` 必须与 profile 匹配。
 7. **启动失败检测**：`bash.exe` 可能以 exit 0 结束且无输出（MSYS2 fatal）；

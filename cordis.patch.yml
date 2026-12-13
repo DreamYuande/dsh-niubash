@@ -8,5 +8,5 @@
 #    never enters the startup graph off Windows.
 - insert:
     - id: dsh-gitbash
-      name: '@riverzh/dsh-gitbash'
+      name: 'dsh-niubash'
       disabled: !!js process.platform !== 'win32'

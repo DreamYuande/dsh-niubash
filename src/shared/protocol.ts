@@ -6,6 +6,11 @@
  */
 
 /** Profile entry id; also the settings namespace the client binds. */
+// Internal entry id / settings namespace. It stays `dsh-gitbash` on purpose:
+// it is the profile row id and the configForms namespace, invisible to users,
+// and keeping it avoids invalidating existing profiles and the whole route and
+// settings test surface. The published package name is what carries the new
+// identity.
 export const SETTINGS_NAMESPACE = 'dsh-gitbash'
 
 export const ROUTE_STATE = '/api/dsh-gitbash/state'
