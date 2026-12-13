@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. One version per
 entry; the Git history is the evidence.
 
+## 发布注记：0.3.6 / 0.3.7 未发布
+
+0.3.5 第一次 `npm publish` 时把包推到了 npm 的 staging，但 2FA 批准环节中断，
+账号侧留下了无法列出（`npm stage list` 返回空）也无法按 id 批准
+（`stage approve` 要求 UUID）的记录，后续同版本号发布一律
+`E409 Cannot publish over previously staged version`。
+
+0.3.6 与 0.3.7 是为绕开该记录而临时提升的版本号，同样滞留在 staging，**从未出现在公开
+registry**。最终通过重新批准 0.3.5 并 `npm dist-tag add dsh-niubash@0.3.5 latest`
+完成发布，代码与三者完全一致。
+
 ## 0.3.5 — 2026-12-13
 
 修复 `allow_paths` 被静默丢弃。
