@@ -42,6 +42,16 @@ export function profilePathEntries(profile: BashProfile): string[] {
   if (profile.flavor === 'cygwin') {
     return [join(profile.root, 'bin')]
   }
+  if (profile.flavor === 'niubash') {
+    // A portable Niubash tree keeps the native binary at the root and the Unix
+    // command set under `winuxcmd`; the environment passes no MSYSTEM through.
+    const entries = [profile.root]
+    for (const relative of [['winuxcmd', 'bin'], ['winuxcmd', 'usr', 'bin']] as const) {
+      const dir = join(profile.root, ...relative)
+      if (existsSync(dir)) entries.push(dir)
+    }
+    return entries
+  }
   const entries: string[] = []
   if (profile.environmentRoot !== undefined) entries.push(join(profile.environmentRoot, 'bin'))
   entries.push(join(profile.root, 'usr', 'bin'))
@@ -99,6 +109,9 @@ export function composePath(
     if (profile.flavor === 'git' && msysRoot) return
     if (profile.flavor === 'msys2' && programFilesGit) return
     if (profile.flavor === 'cygwin' && (msysRoot || programFilesGit)) return
+    // Niubash is native: any cygwin/MSYS2 entry on PATH would let a niu builtin
+    // resolve to a cygwin tool that cannot start under the restricted token.
+    if (profile.flavor === 'niubash' && (msysRoot || programFilesGit)) return
     // Keep only this MSYS2 environment's own bin dirs; drop sibling envs.
     if (profile.flavor === 'msys2' && underRoot(trimmed, profile.root) && ![...selected].some(prefix => key === prefix)) return
     seen.add(key)

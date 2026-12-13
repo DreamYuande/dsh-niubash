@@ -203,6 +203,22 @@ export interface SandboxPolicyServiceLike {
   resolve(request?: { session?: object; mode?: string }): SandboxPolicyLike
 }
 
+/**
+ * The process-sandbox service (`ctx.sandbox`).
+ *
+ * `confine` wraps an argv in the platform confinement runner and resolves with
+ * the argv to spawn instead. Only a native (non-cygwin) shell can be confined:
+ * the MSYS2 runtime aborts before `main` under the Windows restricted token,
+ * which is why the niubash family exists (docs/DESIGN.md §2).
+ */
+export interface SandboxServiceLike {
+  confine(
+    argv: readonly string[],
+    policy: SandboxPolicyLike,
+    signal?: AbortSignal,
+  ): Promise<{ readonly argv: readonly string[] }>
+}
+
 /** The mounted shell executor's capability facts (`ctx.shell`). */
 export interface ShellServiceLike {
   readonly sandboxMode?: 'read-only' | 'workspace-write' | 'danger-full-access'

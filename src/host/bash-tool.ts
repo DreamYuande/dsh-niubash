@@ -53,6 +53,7 @@ import type {
   SubprocessServiceLike,
   TerminalCallViewLike,
   TerminalResultViewLike,
+  SandboxServiceLike,
   ToolCallViewLike,
   ToolDefinitionLike,
   ToolExecutionLike,
@@ -68,6 +69,8 @@ export interface BashToolRuntime {
   readonly profile: BashProfile
   readonly compat: CompatMode
   readonly jobs?: JobRegistryLike | undefined
+  /** The process-sandbox service; absent means every call stays unconfined. */
+  readonly sandbox?: SandboxServiceLike | undefined
   readonly sandboxPolicy?: SandboxPolicyServiceLike | undefined
   readonly shell?: ShellServiceLike | undefined
   readonly shellEnv?: ShellEnvServiceLike | undefined
@@ -208,7 +211,12 @@ function bashDescription(runtime: BashToolRuntime, background: boolean, promote:
   if (escalation) {
     features.push('If the session policy blocks this command, retry once with `sandbox_permissions` (the narrowest wider mode) plus a one-sentence `justification`; the user is asked for approval.')
   }
-  if (runtime.compat === 'auto') {
+  // Only a native profile can be confined, so the model-facing contract must
+  // follow the profile rather than the deployment alone.
+  const confinable = runtime.sandbox !== undefined && runtime.profile.flavor === 'niubash'
+  if (confinable) {
+    features.push('bash runs inside the DSH file sandbox for the session mode: under workspace-write it cannot write outside the workspace and its temp area, and under read-only it cannot write at all. A trailing `[sandbox: ...]` line reports a denial.')
+  } else if (runtime.compat === 'auto') {
     features.push('This deployment runs bash outside the DSH file sandbox when the session mode is workspace-write, because the MSYS2 runtime cannot start under the Windows restricted token. A trailing `[compat: ...]` line is a deployment notice, not command output. Treat paths outside the workspace as read-only unless the user explicitly asks otherwise.')
   } else {
     features.push('This deployment allows bash only under danger-full-access; under read-only/workspace-write the call is refused instead of silently widening permissions.')
@@ -464,7 +472,14 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
     return runtime.shellEnv?.collect(exec) ?? {}
   }
 
-  const startJob = (args: BashArgs, exec: ToolExecutionLike, env: NodeJS.ProcessEnv, cwd: string, timeoutMs: number): StartedJob => {
+  const startJob = (
+    args: BashArgs,
+    exec: ToolExecutionLike,
+    env: NodeJS.ProcessEnv,
+    cwd: string,
+    timeoutMs: number,
+    confineArgv: (signal: AbortSignal | undefined) => Promise<readonly string[] | undefined>,
+  ): StartedJob => {
     const registry = runtime.jobs
     if (registry === undefined) {
       throw toolContextUnavailableError('background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs')
@@ -482,6 +497,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
       run: () => {
         const job = processJob(
           async (signal) => {
+            const argvOverride = await confineArgv(signal)
             process = createBashExecution(runtime.subprocess, runtime.profile, {
               command: args.command,
               cwd,
@@ -489,6 +505,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
               onExpiry: 'none',
               timeoutMs,
               signal,
+              ...argvOverride !== undefined ? { argvOverride } : {},
             })
             return process
           },
@@ -682,9 +699,13 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
         : runtime.compat === 'strict'
           ? 'Retry with sandbox_permissions: "danger-full-access" plus a justification.'
           : 'Retry with sandbox_permissions: "workspace-write"/"danger-full-access" plus a justification.'
+      // Only the native Niubash family survives the Windows restricted token;
+      // a cygwin/MSYS2 profile would abort in the loader before `main`, so it
+      // must keep the documented unconfined compatibility path.
+      const confinable = runtime.sandbox !== undefined && runtime.profile.flavor === 'niubash'
       let compat = false
       let sessionMode: string | undefined
-      if (mode === 'read-only') {
+      if (mode === 'read-only' && !confinable) {
         throw new Error(
           'bash cannot run in a read-only session: the Windows sandbox cannot start the MSYS2 runtime, and running unconfined would break the read-only promise. '
           + 'Switch the session permission to '
@@ -692,7 +713,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
           + ' ' + retryAdvice,
         )
       }
-      if (mode === 'workspace-write') {
+      if (mode === 'workspace-write' && !confinable) {
         if (runtime.compat === 'strict') {
           throw new Error(
             'bash cannot run under the Windows file sandbox: the MSYS2 runtime is blocked by the restricted token. '
@@ -706,7 +727,31 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
       const cwd = resolveWorkdir(args.workdir, await resolveCwd(exec))
       const env = composeEnv(runtime.profile, process.env, collectDshEnv(exec), runtime.foreignRoots ?? [])
       const timeoutMs = clampTimeout(args.timeoutMs)
-      const sandbox: SandboxInfoLike = { mode: 'danger-full-access', denied: false }
+      const confining = confinable && mode !== 'danger-full-access'
+      /**
+       * Prepare the argv to spawn: the confinement runner wrapping niu when the
+       * session mode confines, else undefined (spawn niu directly).
+       */
+      const confineArgv = async (signal: AbortSignal | undefined): Promise<readonly string[] | undefined> => {
+        if (!confining || runtime.sandbox === undefined) return undefined
+        const policy = runtime.sandboxPolicy?.resolve(
+          exec.agent !== undefined ? { session: exec.agent.session } : {},
+        )
+        if (policy === undefined) {
+          throw new Error(
+            'sandbox policy service is unavailable; refusing to run bash unconfined under a confining session mode',
+          )
+        }
+        const confined = await runtime.sandbox.confine(
+          [runtime.profile.path, '-c', args.command],
+          policy,
+          signal,
+        )
+        return confined.argv
+      }
+      const sandbox: SandboxInfoLike = confining
+        ? { mode, denied: false }
+        : { mode: 'danger-full-access', denied: false }
 
       if (args.run_in_background === true) {
         if (!backgroundEnabled) {
@@ -716,7 +761,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
           throw toolContextUnavailableError('background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs')
         }
         if (exec.signal.aborted) throw toolAborted()
-        const attached = startJob(args, exec, env, cwd, timeoutMs)
+        const attached = startJob(args, exec, env, cwd, timeoutMs, confineArgv)
         const value: BackgroundValue = {
           kind: 'background',
           jobId: attached.id,
@@ -729,7 +774,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
       if (promote && runtime.jobs !== undefined) {
         let attached: StartedJob | undefined
         try {
-          attached = startJob(args, exec, env, cwd, timeoutMs)
+          attached = startJob(args, exec, env, cwd, timeoutMs, confineArgv)
         } catch (error) {
           runtime.warn?.(`bash: job registration refused, running in the foreground with the timeout kill instead: ${String(error)}`)
         }
@@ -738,6 +783,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
         }
       }
 
+      const argvOverride = await confineArgv(exec.signal)
       const execution = createBashExecution(runtime.subprocess, runtime.profile, {
         command: args.command,
         cwd,
@@ -745,6 +791,7 @@ export function createBashTool(runtime: BashToolRuntime): ToolDefinitionLike {
         onExpiry: 'kill',
         timeoutMs,
         signal: exec.signal,
+        ...argvOverride !== undefined ? { argvOverride } : {},
       })
       const result = await execution.result()
       if (result.aborted) throw toolAborted()

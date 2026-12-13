@@ -32,6 +32,15 @@ export interface BashExecRequest {
   readonly command: string
   readonly cwd: string
   readonly env: NodeJS.ProcessEnv
+  /**
+   * Fully-prepared argv to spawn instead of `[profile.path, '-c', command]`.
+   *
+   * A sandboxing caller confines the command through `ctx.sandbox.confine`
+   * first and passes the resulting argv here, so the confinement runner becomes
+   * the spawned program while every lifecycle mechanic below stays unchanged.
+   * Kept synchronous on purpose: `confine` is awaited by the caller, not here.
+   */
+  readonly argvOverride?: readonly string[]
   /** `kill`: arm this deadline; `none`: the caller owns termination. */
   readonly onExpiry: 'kill' | 'none'
   readonly timeoutMs: number
@@ -152,7 +161,9 @@ export function createBashExecution(
   let handle: SubprocessHandleLike
   try {
     handle = subprocess.spawn({
-      argv: [profile.path, '-c', request.command],
+      argv: request.argvOverride === undefined
+        ? [profile.path, '-c', request.command]
+        : [...request.argvOverride],
       cwd: request.cwd,
       stdio: {
         stdin: 'ignore',

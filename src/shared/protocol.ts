@@ -12,14 +12,21 @@ export const ROUTE_STATE = '/api/dsh-gitbash/state'
 export const ROUTE_DISCOVER = '/api/dsh-gitbash/discover'
 export const ROUTE_VALIDATE = '/api/dsh-gitbash/validate'
 
-/** Which bash family a profile comes from. */
-export type BashFlavor = 'git' | 'msys2' | 'cygwin'
+/**
+ * Which bash family a profile comes from.
+ *
+ * `niubash` is the native (non-cygwin) family: it is the only one that can
+ * start under the Windows restricted token, so it is the only one this plugin
+ * confines through `ctx.sandbox`. See docs/DESIGN.md §2.
+ */
+export type BashFlavor = 'git' | 'msys2' | 'cygwin' | 'niubash'
 
 /** Human labels for each family; one home for the host label and the client. */
 export const FLAVOR_LABELS: Record<BashFlavor, string> = {
   git: 'Git for Windows',
   msys2: 'MSYS2',
   cygwin: 'Cygwin',
+  niubash: 'Niubash',
 }
 
 /** MSYS2 environments in preference order (also the selectable `MSYSTEM` values). */

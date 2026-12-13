@@ -52,7 +52,18 @@ export function normalizePathKey(path: string): string {
 /** Exe name test for a bash candidate. */
 export function isBashFilename(path: string): boolean {
   const name = basename(path).toLowerCase()
-  return name === 'bash' || name === 'bash.exe'
+  return name === 'bash' || name === 'bash.exe' || isNiuFilename(path)
+}
+
+/**
+ * Niubash ships a single native `niu.exe` that accepts the same `-c` command
+ * string as bash, so it is usable wherever a bash executable is.
+ * @param path - candidate executable path.
+ * @returns whether the filename is Niubash's native binary.
+ */
+export function isNiuFilename(path: string): boolean {
+  const name = basename(path).toLowerCase()
+  return name === 'niu' || name === 'niu.exe'
 }
 
 /**
@@ -108,6 +119,8 @@ function winJoin(base: string, ...parts: string[]): string {
 /** Install root of a bash.exe path, or undefined when the layout is unknown. */
 export function deriveRootFromBash(path: string): string | undefined {
   const key = normalizePathKey(path)
+  // Niubash is a portable tree: `<root>\niu.exe` with `<root>\winuxcmd`.
+  if (isNiuFilename(path)) return winDirname(path)
   if (key.endsWith('\\usr\\bin\\bash.exe')) return winDirname(winDirname(winDirname(path)))
   // Some distributions also place bash in an environment bin (ucrt64, …).
   for (const env of MSYS2_ENVIRONMENTS) {
@@ -137,6 +150,9 @@ export function deriveRootFromGit(path: string): string | undefined {
 
 /** Detect the flavor from install markers; falls back to the directory name. */
 export function detectFlavor(root: string): BashFlavor {
+  // Niubash first: its tree carries no cygwin markers, so a later branch would
+  // otherwise fall through to the `git` default.
+  if (isFile(winJoin(root, 'niu.exe')) || isDirectory(winJoin(root, 'winuxcmd'))) return 'niubash'
   if (
     isFile(winJoin(root, 'msys2.exe'))
     || isFile(winJoin(root, 'usr', 'bin', 'pacman.exe'))
@@ -320,6 +336,14 @@ export function profileFromPath(
       return { problem: `Cygwin does not use MSYSTEM; set msystem to auto, got ${msystem}` }
     }
     return { profile: makeProfile('cygwin', root, trimmed, undefined, probe) }
+  }
+  if (flavor === 'niubash') {
+    // Niubash has no MSYSTEM/PATH environment model; an explicit MSYSTEM would
+    // imply an MSYS2-style layout it does not have.
+    if (msystem !== 'auto') {
+      return { problem: `Niubash does not use MSYSTEM; set msystem to auto, got ${msystem}` }
+    }
+    return { profile: makeProfile('niubash', root, trimmed, undefined, probe) }
   }
   const key = normalizePathKey(trimmed)
   const pathEnvironment = MSYS2_ENVIRONMENTS.find(env =>

@@ -22,6 +22,7 @@ import type {
   HostContextLike,
   JobRegistryLike,
   SandboxPolicyServiceLike,
+  SandboxServiceLike,
   ShellEnvServiceLike,
   ShellServiceLike,
   SubprocessServiceLike,
@@ -101,10 +102,10 @@ function buildToolRuntime(
   if (subprocess === undefined || typeof subprocess.spawn !== 'function') {
     return { reason: 'ctx.subprocess.spawn is not available' }
   }
-  // The tool resolves the session mode through `ctx.sandboxPolicy` itself: bash
-  // is spawned unconfined, so that service is the only source of the standing
-  // mode. Without it every call would have to fail closed, which is a worse
-  // outcome than leaving the preset's `pwsh` in place.
+  // The tool resolves the session mode through `ctx.sandboxPolicy` itself. A
+  // niubash profile is additionally confined through `ctx.sandbox`; when that
+  // service is missing the profile still runs, unconfined and labelled as such,
+  // exactly as a cygwin profile always does.
   const sandboxPolicy = readService<SandboxPolicyServiceLike>(host, 'sandboxPolicy')
   if (sandboxPolicy === undefined || typeof sandboxPolicy.resolve !== 'function') {
     return { reason: 'ctx.sandboxPolicy.resolve is not available' }
@@ -114,12 +115,14 @@ function buildToolRuntime(
   const shellEnv = readService<ShellEnvServiceLike>(host, 'shellEnv')
   const workingDirectory = readService<WorkingDirectoryServiceLike>(host, 'workingDirectory')
   const approval = readService<ApprovalServiceLike>(host, 'approval')
+  const sandbox = readService<SandboxServiceLike>(host, 'sandbox')
   return {
     runtime: {
       subprocess,
       profile,
       compat: settings.compat,
       ...jobs !== undefined && typeof jobs.start === 'function' ? { jobs } : {},
+      ...sandbox !== undefined && typeof sandbox.confine === 'function' ? { sandbox } : {},
       sandboxPolicy,
       ...shell !== undefined ? { shell } : {},
       ...shellEnv !== undefined && typeof shellEnv.collect === 'function' ? { shellEnv } : {},
