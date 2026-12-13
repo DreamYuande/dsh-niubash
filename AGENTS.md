@@ -1,25 +1,26 @@
 # AGENTS.md — dsh-gitbash-new 代理工作规范
 
 > **本文件是 AI 代理进入本仓库的唯一指令入口。** 动手前先读完全文。
-> 当前仓库处于「已实现、可安装、真机验证通过」阶段：项目目标见 §1，契约与坑见 §6。
+> 当前仓库处于「已实现、已发布 npm、真机验证通过」阶段：项目目标见 §1，契约与坑见 §6。
 > 维护原则：**每条规则都要有可机械检验的判据**；写不出判据的，不要写进来。
 
 ---
 
-## 0. 当前状态（2026-11-14 实测）
+## 0. 当前状态（2026-12-13 真机实测）
 
 | 项 | 实测值 |
 |---|---|
-| 仓库路径 | `D:\GitHub\dsh-gitbash-new` |
-| Git | 分支 `master`；`user.name=River Zhou`，`core.autocrlf=true` |
-| 文件 | 插件源码 + 构建产物 `lib/` + 文档/测试/脚本（见 §3） |
+| 仓库路径 | 本地 `D:\dsh-work\接手dsh-gitbash插件实现沙盒权限\base-gitbash`；远端 `github.com/DreamYuande/dsh-niubash`（`upstream` 仍指 riverzhou 原仓库） |
+| Git | 分支 `master`；提交署名 `梦中缘德 <admin@ydworks.cn>`；`core.autocrlf=true` |
+| 文件 | 插件源码 + 构建产物 `lib/` + `vendor/`（内置运行时）+ 文档/测试/脚本（见 §3） |
 | 源码 / 技术栈 | TypeScript（host ESM + client bundle）+ esbuild；`lib/` 已构建并入库 |
-| 项目定位 | ✅ **已确定并实现**（见 §1；设计见 `docs/DESIGN.md`） |
-| 版本 / 许可 | `0.3.0` / `GPL-3.0-only`（源自 `@riverzh/dsh-gitbash` 0.2.8，见 LICENSE 的双方版权行） |
-| 验证 | 单测 135 pass / 1 fail —— 失败项 `MSYS2 executes with its own MSYSTEM and PATH` 在**改动前的原始代码上同样失败**（本机 MSYS2 继承 PATH 含 Git 目录），用 `git stash` 对照确认，非回归。`tsc --noEmit` 零错误。`scripts/verify-niu-sandbox.mjs` 14/14 全过（真实 ACL runner：profile 解析、环境隔离、无沙盒基线、workspace-write 写内成功/写外被拒、read-only 写被拒）。`compatcheck` 因本包不再声明 `engines.dsh` 而跳过版本闸，仅做契约核对；在 DSH 0.3.0-rc.1 上契约存在漂移，属已知。 |
-| 平台 | Windows 10（19045）/ Git for Windows 2.56（bash 5.3.15）/ MSYS2 5.3.20（UCRT64） |
-| 运行时 | Node v24.21.0；DSH 桌面运行时 `0.2.2-rc.3` |
-| 已知硬约束 | Git Bash/MSYS2 无法在 DSH Windows ACL 沙箱内启动（**niubash 可以**，见 §6.5）；兼容模式策略见 §1 与 README |
+| 项目定位 | ✅ **已实现并发布**：Windows 上首个能进 DSH 文件沙盒的 bash（见 §1） |
+| 版本 / 许可 | `0.3.9`（npm `latest`）/ `GPL-3.0-only`；内置 Niubash 为 MIT，许可随包携带 |
+| 发布 | npm `dsh-niubash@0.3.9`；GitHub Release `v0.3.9` + tag；`latest` 已指向该版本 |
+| 验证 | 单测 135 pass / 1 fail —— 失败项 `MSYS2 executes with its own MSYSTEM and PATH` 在**改动前的原始代码上同样失败**（本机 MSYS2 继承 PATH 含 Git 目录），用 `git stash` 对照确认，非回归。`tsc --noEmit` 零错误。真机 `workspace-write` 会话：写工作区内成功、写工作区外 `Permission denied` 且文件不产生、`sandbox_permissions` 提权可用、删掉 `vendor/winuxcmd` 后一条 `echo` 即自动重建 183 条命令。`scripts/verify-niu-sandbox.mjs` 14/14。 |
+| 平台 | Windows 10（19045）/ **Niubash 1.5.7（niu.exe + winuxcmd，随包分发）** / Git for Windows 2.56 / MSYS2 5.3.20（UCRT64） |
+| 运行时 | Node v24.22.3；DSH 桌面运行时 `0.3.0-rc.1` |
+| 已知硬约束 | Git Bash/MSYS2 **无法**在 DSH Windows ACL 沙箱内启动（cygwin 运行时在受限令牌下 loader 阶段就崩）；**原生 niubash 可以**，这是本项目的立身之本，见 §6.5 |
 
 **构建/测试命令**：`pnpm install` → `pnpm build` → `pnpm check` → `pnpm test` → `pnpm selftest` → `pnpm compatcheck`。
 `src/` 改动后必须重新 `pnpm build`；`lib/` 是 `dsh plugin add link:` 实际加载的产物。
@@ -45,11 +46,15 @@
 | 交付物 | 一个可安装的 DSH 双面插件：host 半区（Git/MSYS2 profile 发现与校验、bash 工具、沙箱兼容、设置路由）+ client 半区（设置页、自动发现、MSYS2 环境选择、状态与诊断）；配套测试、中英 README、CHANGELOG、设计/冒烟文档。 |
 | 明确不做的事 | 不改 DSH 源码/安装文件；不自动选 WSL 的 bash；不引入自定义 preset；不接管 `ctx.shell`（pwsh 保留）；Linux/macOS 上不注册任何行为。 |
 | 技术栈 | TypeScript（host ESM + client bundle）、esbuild、官方 `ctx` 服务契约（结构性窄化，不 import 官方包）；Node `>=24.9.0`。 |
-| 最低 DSH | **0.2.2-rc.3**（以 0.2.2-rc.3 的源码与桌面运行时为基线；用特性探测读取 0.2.x 服务）。 |
-| 「怎么算做完」 | ① 新会话的模型工具目录里**只有 `bash`、没有 `pwsh`**，且 bash 命令能真实执行（真机已验证）；② **安全决策如实落地**：`workspace-write` 下 bash 以完全访问运行并在结果/设置页显式标注，`read-only` 拒绝，文件工具仍受官方沙箱（真机已验证 workspace-write；read-only/strict 由单元测试覆盖）；③ `workdir` / 后台任务 / 超时转后台 / 沙箱提权 / 终端卡片与官方 tool-bash 逐项对齐（单测 + 真机 tool call/meta.cwd）；④ 设置页能自动发现、校验、持久化 **Git 与 MSYS2** profile；⑤ 单元/集成测试与真机冒烟全绿；⑥ 安装/卸载/升级路径有文档。 |
+| 最低 DSH | **0.2.2-rc.3**（契约基线）；**真机验证版本为 0.3.0-rc.1**。不声明 `engines.dsh` 下限，README 说明其他版本未测试。 |
+| 「怎么算做完」 | ① 新会话的模型工具目录里**只有 `bash`、没有 `pwsh`**，且 bash 命令能真实执行（真机已验证）；② **沙盒如实落地**：`niubash` profile 在 `workspace-write` 下**真的被 confine**——写工作区内成功、写工作区外 `Permission denied` 且文件不产生（真机已验证）；Git/MSYS2 profile 仍走 compat 且结果带 `[compat: ...]`；`read-only` 拒绝；③ `workdir` / 后台任务 / 超时转后台 / 沙箱提权 / 终端卡片与官方 tool-bash 逐项对齐（单测 + 真机 tool call/meta.cwd）；④ 设置页能自动发现、校验、持久化 **Niubash / Git / MSYS2** profile；⑤ 单元/集成测试与真机冒烟全绿；⑥ 安装/卸载/升级路径有文档；⑦ **npm 装完即用**：不填 `bashPath`，首次使用自动展开命令集，删掉还能自愈。 |
 
 > **验收口径**：上面的 ①~⑥ 每条都要有可复现的检验步骤；无法检验的条目不算完成。
-> **安全决策（所有者 2026-10-18 拍板：体验优先）**：Git Bash/MSYS2 在 OS 层无法与 DSH 的 Windows ACL 沙箱共存；`compat: auto` 下 `workspace-write` 会话的 bash 以完全访问运行（结果带 `[compat: ...]`），`read-only` 拒绝，`compat: strict` 仅允许 `danger-full-access`。不得静默降级。
+> **安全决策（所有者 2026-10-18 拍板：体验优先；2026-12-13 因 niubash 落地而修订）**：
+>
+> - **原生 `niubash` 家族**：可以在受限令牌下启动，因此**必须**被 `ctx.sandbox.confine` 包裹。`workspace-write` 下写工作区外被拒，`read-only` 拒绝，`danger-full-access` 不包裹。这是本项目的核心价值，不得为了"跑得顺"而退回不包裹。
+> - **Git Bash / MSYS2 / Cygwin 家族**：cygwin 运行时在 `WRITE_RESTRICTED` 令牌下 loader 阶段就崩（`NtCreateDirectoryObject(\BaseNamedObjects\...) 0xC0000022`），OS 层无法与 ACL 沙箱共存。`compat: auto` 下 `workspace-write` 会话的 bash 以完全访问运行（结果带 `[compat: ...]`），`read-only` 拒绝，`compat: strict` 仅允许 `danger-full-access`。
+> - 两条路都**不得静默降级**：走 compat 必须在结果与设置页显式标注。
 
 **设计约束（所有者原话）**：尽量复用 DSH 官方机制、方便跟进官方升级；参考 `dsh-tweaks` 但**完全重头设计**；用户体验优先：功能强、配置简单、安全可靠。
 
@@ -77,7 +82,7 @@
 
 ## 3. 目录约定
 
-当前（2026-11-14，已实现）：
+当前（2026-12-13，已实现）：
 
 ```text
 dsh-gitbash-new/
@@ -107,6 +112,7 @@ dsh-gitbash-new/
 │   │   ├── bash-tool.ts   # 工具定义（JSON Schema 参数/输出、execute、presenter）
 │   │   ├── replace.ts     # agent/created：restrict + register + prompt shadow
 │   │   ├── routes.ts      # /api/dsh-gitbash/{state,discover,validate}
+│   │   ├── vendored.ts    # 展开 vendor/winuxcmd.tar.gz（原子化 + .complete）
 │   │   └── diag.ts        # %TEMP%\dsh-gitbash.log
 │   └── client/
 │       ├── index.ts       # settings.general.item 注册 + configForms 解析
@@ -117,7 +123,7 @@ dsh-gitbash-new/
 │       └── types.ts       # 客户端契约窄化
 ├── tests/
 │   ├── helpers/           # fake / real subprocess
-│   └── *.test.mjs         # 136 个 node:test 用例（含真实 Git/MSYS2 集成与 client 生命周期）
+│   └── *.test.mjs         # 135 个 node:test 用例（含真实 Git/MSYS2 集成与 client 生命周期）
 ├── scripts/
 │   ├── selftest.mjs       # 纯逻辑自测
 │   └── compatcheck.mjs    # 对 app.asar 里的官方产物做契约字符串核对
@@ -126,12 +132,20 @@ dsh-gitbash-new/
 │   ├── DESIGN.md          # 设计定稿
 │   ├── SMOKE.md           # 真机冒烟记录
 │   └── images/            # 设置页 / 后台 / 子智能体截图
+├── vendor/                # 内置运行时（随 npm 包分发）
+│   ├── niu.exe            # Niubash 1.5.7 原生 shell（16 MB，MIT）
+│   ├── NIUBASH-LICENSE    # 上游许可原文
+│   └── winuxcmd.tar.gz    # 183 个 Unix 命令（26 MB，7 个真实 inode）
 └── lib/                   # 构建产物（入库；`dsh plugin add link:` 直接加载）
     ├── index.js
     └── client.js
 ```
 
 - 新增顶层目录或文件时，**必须同时更新本节**。
+- ⛔ **`vendor/winuxcmd/` 不入库**（写进 `.gitignore`）：183 个条目只有 7 个真实 inode，
+  git 会把硬链接展开成约 1.6 GB。只入库 `winuxcmd.tar.gz`，解压交给运行时（见 §6.42）。
+- ⛔ **打包前必须删掉 `vendor/winuxcmd/`**：解压后的目录会让 `npm pack` 直接崩
+  （`Exit handler never called`）。见 §6.46。
 - `src/` 与 `lib/` 必须同步：改了 `src/` 就要 `pnpm build`，否则实际加载的仍是旧产物。
 - `lib/` 入库是有意的：`link:` 安装与 git 安装都直接读取它；`prepack` 也会重建。
 
@@ -167,10 +181,18 @@ dsh-gitbash-new/
 发布（tag / GitHub / npm）：
 
 - [ ] 工作区干净；`package.json` 版本、`tests/manifest.test.mjs` 版本、README/CHANGELOG 版本一致。
+- [ ] **删掉 `vendor/winuxcmd/`**（否则 `npm pack` 崩，见 §6.46）；确认 `vendor/` 只剩
+      `niu.exe` / `NIUBASH-LICENSE` / `winuxcmd.tar.gz`。
 - [ ] `pnpm build` 后 `lib/` 与 `src/` 同提交；`npm pack --dry-run` 检查文件清单。
+- [ ] 发布加 `--ignore-scripts`（避开 `prepack` 里找不到 `npm` 命令），并把
+      `TMP` / `TEMP` / `npm_config_cache` 指到可写目录。
 - [ ] 用一个临时 profile 安装 **pack 后的 tarball**（不是 link）跑一次 `/state` + 真实 bash。
+- [ ] 从 registry 真实 `npm install` 到空目录，确认 `vendor` 只有 3 个文件、首次调用后
+      `winuxcmd` 自动展开成 183 条命令（这是"装完即用"的判据，见 §6.40–§6.43）。
 - [ ] 提交 → `git tag -a vX.Y.Z -F <说明文件>` → push `master` + tag。
 - [ ] `npm publish`（`dsh-niubash`，无 scope 即 public）；随后 `npm view dsh-niubash@X.Y.Z version` 与从 npm 安装复验。
+- [ ] `publish` 返回 0 后 registry 仍可能几分钟内显示旧版本（§6.46），**不要急着换版本号重发**；
+      必要时 `npm dist-tag add dsh-niubash@X.Y.Z latest`。
 - [ ] 本地 npm 发布没有 provenance/attestation；要 attestation 必须在 CI（OIDC）里发布，发布后不能补。
 
 ---
@@ -332,3 +354,74 @@ dsh-gitbash-new/
     comparison 要大小写/分隔符归一化。`/api` 的 `ok !== true`、空 body、
     数组/对象形状和可选字符串字段都要报错，不能让 row 崩；`/discover` 用
     更长的 60s 超时。
+
+40. **`niu.exe` 里没有 Unix 命令（0.3.1 的致命误判）**：把 `niu.exe` 单独放进空目录
+    实测，`ls` / `sort` / `grep` / `cat` **全部 `command not found`**。Niubash 的
+    Unix 工具来自它随附的 `winuxcmd` 树，不是内建。0.3.1 只打包了 `niu.exe`，
+    之所以"看起来能用"，是因为当时 PATH 里还残留 Git 的 `usr\bin`（cygwin 工具，
+    在受限令牌下本来就起不来），或开发机上恰好解压了 `winuxcmd`。
+    判据：隔离目录内只放 `niu.exe`，`ls` 必须报 not found —— 这是复现原缺陷的方法。
+
+41. **`winuxcmd` 是硬链接树，不能直接入库（0.3.3）**：`winuxcmd\usr\bin` 的 183 个
+    条目只有 **7 个真实 inode**，其余是硬链接，实际占用 22.5 MB。直接入库会被 git
+    展开成约 1.6 GB；直接进包会让 `npm pack` 崩（见 §6.46）。因此只入库
+    `vendor/winuxcmd.tar.gz`（26 MB，`tar` 保留硬链接），`vendor/winuxcmd/` 写进
+    `.gitignore`，解压交给运行时。
+    判据：`Get-ChildItem` 名义合计 1601.7 MB，而按 inode 去重后是 22.5 MB。
+
+42. **解压必须原子化，判据是 `.complete` 而不是单个文件（0.3.8）**：0.3.5 直接解压到
+    `vendor/winuxcmd`，判据是 `usr/bin/ls.exe` 存在。解压中途被打断会留下残缺目录，
+    而 `ls.exe` 可能已经写出，下次启动就误判为完整安装 —— 实测 183 个命令只剩 1 个。
+    正确做法：展开到 `vendor/winuxcmd.expand-<pid>`，校验 `ls.exe`、写入 `.complete`，
+    再整体 `renameSync` 就位（同卷 rename 是原子的）；失败只留 scratch，不污染正式目录。
+    每次调用先 `clearExpansionScratch()` 扫掉残留。
+    判据：手工造一个 17 字节的假 `ls.exe` + 遗留 scratch，调用后应变成 9,512,448 字节
+    真文件、183 条目、scratch 清空。首次解压约 0.5 s，幂等调用 0.3 ms/次。
+
+43. **`bash` 执行前要再检查一次命令集（0.3.8）**：发现结果可能来自
+    `DiscoveryCache.peek()`，那时解压还没发生，PATH 会指向一个不存在的目录。
+    `bash-tool` 在 `resolveWorkdir` 之后、`composeEnv` 之前调用
+    `ensureVendoredCommands(profile.root)`，保证全新安装的**第一条命令**就能用。
+    判据：删掉 `vendor/winuxcmd` 后跑一句 `echo`，命令集应自动恢复。
+
+44. **`allow_paths` 对 bash 进程无效，只对文件工具有效（0.3.4 的误导，0.3.9 修正）**：
+    `ctx.sandboxPolicy.registerWritableRoot` 只把目录登记给 harness 的文件工具
+    （read/write/edit）。`dsh-sandbox-local` 的 `windowsAclRunnerArgv` 传给进程的
+    仍然只有 `--workspace <workspaceRoot>` 与 `--temp <tmpdir>` 及对应的
+    `--write-sid` / `--temp-write-sid`；源码注释原文：
+    *"Additional directory grants apply only to harness filesystem operations on Windows;
+    process confinement keeps the workspace and private temp grants."*
+    实测：批准 `allow_paths: ["D:\\dsh-work\\_ap"]` 后系统提示确实列出该目录，
+    但 `bash` 里 `mkdir` 仍然 `Permission denied`。
+    ⛔ 因此**不要**在工具描述里写"优先用 allow_paths"——模型会陷入永远失败的重试。
+    要写工作区外，只能用 `sandbox_permissions` 单次提权（整条命令）。
+
+45. **`workspace-write` 会话里 `esbuild` 与 `node --test` 会 `spawn EPERM`**：构建工具
+    和测试运行器都要创建子进程，受限令牌挡住 `CreateProcess`。这与最初 cygwin 起不来
+    是同一类限制。构建 / 跑全量测试需要 `danger-full-access`，或对单条命令用
+    `sandbox_permissions` 提权。原生 `niugit` 不受影响（`git status` / `git diff` 在
+    沙盒内可用），但 `C:\Program Files\Git\usr\bin` 里的 cygwin 版 git 会崩
+    （`couldn't create signal pipe`）——**不要把 Git 的 usr\bin 塞到 PATH 前面**。
+
+46. **`npm pack` 遇到解压后的 `vendor/winuxcmd` 会崩（`Exit handler never called`）**：
+    npm 处理 183 个硬链接时自己挂掉，报错完全没有指向性。**打包前必须删掉
+    `vendor/winuxcmd/`**。另外两个 npm 行为也要记住：
+    - `prepack` 会执行 `npm run build`；若 PATH 里没有 `npm` 命令，会报
+      `'npm' is not recognized`。发布时加 `--ignore-scripts`，用已构建的产物。
+    - `publish` 返回 0 之后 **registry 还要几分钟才可见**，期间 `npm view` 显示旧版本、
+      `/dsh-niubash/<新版本>` 返回 404，但包其实已经发出去了。0.3.6/0.3.7 一度看起来
+      "卡在 staging" 就是这个原因，不要据此换版本号重发。
+
+47. **`cmd //c start "" "<url>"` 在 niu 下不生效**：niubash 会做路径转换，把参数吃掉，
+    命令返回 0 但浏览器不弹出。打开系统默认浏览器要用 PowerShell 的
+    `Start-Process <url>`（或 `cmd /c start` 从 pwsh 里调）。npm 2FA 的 authUrl 也要用
+    这种方式打开；轮询 `doneUrl` 必须用 `curl`（**Node 的 `fetch` 不读 `HTTPS_PROXY`**，
+    会一直超时）。
+
+48. **`src/` 改动后必须重启 DSH**：`dsh plugin` 的热加载不重载 ESM 模块，磁盘上是新代码、
+    内存里还是旧的。这造成过假故障：改了 `discover.ts` 却仍报旧版
+    `path must point to bash.exe`。判据：改完 `src/` 若行为没变，先重启再判断是不是 bug。
+
+49. **`rm -rf` 会拦住 `winuxcmd`**：它含 `usr/bin` 结构，`rm` 判定为
+    `same as '/'` 并拒绝执行（`--no-preserve-root` 才能绕过）。删除该目录请用 Node 的
+    `fs.rmSync`，不要用 shell。
